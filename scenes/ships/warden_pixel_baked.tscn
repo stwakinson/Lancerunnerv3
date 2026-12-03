@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://assets/models/warden_godot/warden_mesh.res" id="1_uc5ke"]
+
+[node name="WardenGodotPixel" type="Node3D" unique_id=400323222]
+
+[node name="Hull" type="MeshInstance3D" parent="." unique_id=69508808]
+mesh = ExtResource("1_uc5ke")
+
+[node name="Gun_Port_Outer" type="Marker3D" parent="." unique_id=1062760494]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0.5, -10.1)
+
+[node name="Gun_Port_Inner" type="Marker3D" parent="." unique_id=1695278531]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.9, 0.5, -10.1)
+
+[node name="Gun_Starboard_Inner" type="Marker3D" parent="." unique_id=617800434]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.9, 0.5, -10.1)
+
+[node name="Gun_Starboard_Outer" type="Marker3D" parent="." unique_id=186909963]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.5, -10.1)
+
+[node name="Engine_Port" type="Marker3D" parent="." unique_id=983777795]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.8, 0.1, 10.1)
+
+[node name="Engine_Starboard" type="Marker3D" parent="." unique_id=1191846492]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.8, 0.1, 10.1)
