@@ -188,6 +188,14 @@ func _build_ui() -> void:
 	_ui.add_child(pilgrim)
 	_place(pilgrim, 1, 1, 0, 0, -300, -30, 26, 62)
 
+	var warden := UiStyle.button("WARDEN  /  PIXEL MODEL", 14)
+	warden.name = "WardenPixelPreviewButton"
+	warden.pressed.connect(func() -> void:
+		if not _launching and not SceneFader.busy:
+			SceneFader.change_scene("res://scenes/ships/warden_pixel_preview.tscn"))
+	_ui.add_child(warden)
+	_place(warden, 1, 1, 0, 0, -300, -30, 74, 110)
+
 	_build_picker()
 
 

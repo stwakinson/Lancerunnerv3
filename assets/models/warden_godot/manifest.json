@@ -1,0 +1,31 @@
+{
+  "anchors": 6,
+  "atlas": [
+    256,
+    256
+  ],
+  "buried_faces_removed": 187,
+  "dimensions": [
+    17.0499992370605,
+    9.375,
+    21.0499992370605
+  ],
+  "engine": "4.7-stable (official)",
+  "export_errors": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "front": "-Z",
+  "generator": "scripts/ships/warden_pixel_ship.gd",
+  "materials": 1,
+  "name": "Warden Godot Pixel Fighter",
+  "preview_resolution": [
+    480,
+    270
+  ],
+  "silhouette_parts": 81,
+  "surface_count": 1,
+  "triangles": 2763
+}
