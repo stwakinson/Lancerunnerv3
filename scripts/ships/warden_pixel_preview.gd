@@ -117,9 +117,9 @@ func _build_viewport() -> void:
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func _set_nearest(material: Material) -> void:
-	if material is BaseMaterial3D:
-		(material as BaseMaterial3D).texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+func _set_nearest(surface_material: Material) -> void:
+	if surface_material is BaseMaterial3D:
+		(surface_material as BaseMaterial3D).texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 
 
 func _add_light(light_name: String, at: Vector3, tint: Color, energy: float) -> void:
