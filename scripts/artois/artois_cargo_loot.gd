@@ -11,11 +11,26 @@ var _random := RandomNumberGenerator.new()
 var _serial := 0
 var _mesh: ArrayMesh
 var _material: StandardMaterial3D
+var _available: Array[MeshInstance3D] = []
 
 func configure(space: Node3D) -> void:
 	world = space
 	_random.randomize()
-	_make_mesh()
+	if _mesh == null: _make_mesh()
+	# Prepare the bounded render instances during system loading, rather than in
+	# the same frame as an explosion. Active canisters retain their own identities.
+	while _available.size() + canisters.size() < MAX_CANISTERS:
+		var node := MeshInstance3D.new()
+		node.mesh = _mesh
+		node.material_override = _material
+		node.hide()
+		add_child(node)
+		_available.append(node)
+
+func warmup_sources() -> Array[GeometryInstance3D]:
+	var sources: Array[GeometryInstance3D] = []
+	if not _available.is_empty(): sources.append(_available[0])
+	return sources
 
 func has(id: String) -> bool:
 	return canisters.has(id)
@@ -59,13 +74,11 @@ func spawn(good: String, amount: int, at: Vector3, drift := Vector3.ZERO) -> Str
 	if amount < 1 or not LandingMarketState.ITEMS.has(good) or LandingMarketState.ITEMS[good].kind != "commodity" or canisters.size() >= MAX_CANISTERS: return ""
 	_serial += 1
 	var id := "cargo_%d" % _serial
-	var node := MeshInstance3D.new()
+	var node: MeshInstance3D = _available.pop_back()
 	node.name = id
-	node.mesh = _mesh
-	node.material_override = _material
-	add_child(node)
 	node.global_position = at + Vector3(_random.randf_range(-5, 5), _random.randf_range(-3, 3), _random.randf_range(-5, 5))
 	node.rotation = Vector3(_random.randf() * PI, _random.randf() * TAU, _random.randf() * PI)
+	node.show()
 	var velocity := drift + Vector3(_random.randf_range(-0.8, 0.8), _random.randf_range(-0.5, 0.5), _random.randf_range(-0.8, 0.8))
 	canisters[id] = {"id": id, "good": good, "quantity": amount, "node": node, "velocity": velocity, "age": 0.0}
 	return id
@@ -77,8 +90,10 @@ func entry(id: String) -> Dictionary:
 
 func nearby_ids(radius := 1800.0) -> Array:
 	var ids := []
+	if radius < 0: return ids
+	var radius_squared := radius * radius
 	for id in canisters:
-		if world.ship.position.distance_to(canisters[id].node.position) <= radius: ids.append(id)
+		if world.ship.position.distance_squared_to(canisters[id].node.position) <= radius_squared: ids.append(id)
 	ids.sort_custom(func(a: String, b: String) -> bool: return world.ship.position.distance_squared_to(canisters[a].node.position) < world.ship.position.distance_squared_to(canisters[b].node.position))
 	return ids
 
@@ -97,22 +112,27 @@ func pickup() -> Dictionary:
 	return result
 
 func advance(delta: float) -> void:
+	if canisters.is_empty(): return
+	var decay := exp(-delta * 0.4)
+	var drift_step := (1.0 - decay) / 0.4
+	var centre: Vector3 = world.layout.world(world.layout.planet)
+	var radius: float = world.layout.planet.radius + 3
 	for id in canisters.keys():
 		var crate: Dictionary = canisters[id]
 		crate.age += delta
-		crate.node.position += crate.velocity * ((1 - exp(-delta * 0.4)) / 0.4)
-		crate.velocity *= exp(-delta * 0.4)
+		crate.node.position += crate.velocity * drift_step
+		crate.velocity *= decay
 		crate.node.rotate_y(delta * 0.22)
 		crate.node.rotate_z(delta * 0.1)
-		var centre: Vector3 = world.layout.world(world.layout.planet)
 		var offset: Vector3 = crate.node.position - centre
-		var radius: float = world.layout.planet.radius + 3
-		if offset.length() < radius: crate.node.position = centre + (offset.normalized() if offset.length_squared() > 0.01 else Vector3.UP) * radius
+		if offset.length_squared() < radius * radius: crate.node.position = centre + (offset.normalized() if offset.length_squared() > 0.01 else Vector3.UP) * radius
 		if crate.age >= LIFETIME: _remove(id)
 
 func _remove(id: String) -> void:
 	if not has(id): return
-	canisters[id].node.queue_free()
+	var node: MeshInstance3D = canisters[id].node
+	node.hide()
+	_available.append(node)
 	canisters.erase(id)
 	if world.selected_id == id: world.select_target(world.DOCK_ID)
 

@@ -1,0 +1,31 @@
+{
+  "0.12": {
+    "same_pixels": true,
+    "difference_bounds": null,
+    "max_channel_error": 0,
+    "different_pixels": 0
+  },
+  "0.4": {
+    "same_pixels": true,
+    "difference_bounds": null,
+    "max_channel_error": 0,
+    "different_pixels": 0
+  },
+  "0.8": {
+    "same_pixels": true,
+    "difference_bounds": null,
+    "max_channel_error": 0,
+    "different_pixels": 0
+  },
+  "32-late": {
+    "same_pixels": false,
+    "difference_bounds": [
+      374,
+      0,
+      1077,
+      680
+    ],
+    "max_channel_error": 1,
+    "different_pixels": 1304
+  }
+}

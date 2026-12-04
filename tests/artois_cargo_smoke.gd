@@ -17,6 +17,11 @@ func run() -> void:
 	while root.get_node("SceneFader").busy: await process_frame
 	var world: Node3D = scene.space_world
 	var loot: Node3D = world.loot
+	var prepared_nodes := {}
+	for node in loot.get_children():
+		prepared_nodes[node.get_instance_id()] = true
+		check(not node.visible, "Prepared cargo must remain invisible before a drop")
+	check(prepared_nodes.size() == loot.MAX_CANISTERS, "The bounded canister budget must be prepared during loading")
 	var market := LandingMarketState.new()
 	market.save_path = "user://cargo_smoke_%d.json" % OS.get_process_id()
 	scene.market_state = market
@@ -171,6 +176,19 @@ func run() -> void:
 	check(not loot.has(crate_id), "Expired canisters must be removed")
 	for i in loot.MAX_CANISTERS + 2: loot.spawn("grain", 1, world.ship.position + Vector3(400, 0, 0))
 	check(loot.canisters.size() == loot.MAX_CANISTERS, "Repeated encounters must not create unbounded loot nodes")
+	for crate in loot.canisters.values():
+		check(prepared_nodes.has(crate.node.get_instance_id()), "Deaths must reuse prepared canisters rather than allocate render instances")
+		check(crate.node.visible, "Only active canisters must be shown")
+	loot.advance(loot.LIFETIME + 1.0)
+	check(loot.canisters.is_empty() and loot.get_child_count() == loot.MAX_CANISTERS, "Expired loot must return to a fixed-size pool")
+	for node in loot.get_children(): check(not node.visible, "Recycled canisters must stop rendering immediately")
+	var recycled_id: String = loot.spawn("alloy", 9, world.ship.position, Vector3.RIGHT)
+	check(loot.has(recycled_id) and loot.canisters[recycled_id].good == "alloy" and loot.canisters[recycled_id].quantity == 9 and loot.canisters[recycled_id].age == 0.0,
+		"Reused instances must receive the new commodity, quantity and lifetime")
+	check(prepared_nodes.has(loot.canisters[recycled_id].node.get_instance_id()), "Expired instances must be reusable without new nodes")
+	loot._remove(recycled_id)
+	loot._remove(recycled_id)
+	check(loot._available.size() == loot.MAX_CANISTERS, "Repeated removal must not duplicate a pooled instance")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(market.save_path))
 	print("CARGO AND SALVAGE: %s" % ("PASS" if failures == 0 else "FAIL %d" % failures))
 	quit(0 if failures == 0 else 1)

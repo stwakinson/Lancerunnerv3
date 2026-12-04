@@ -50,8 +50,12 @@ recoverable fraction; fitted equipment and supply lockers are unchanged.
 Uncollected canisters are session-local and expire after ten simulation minutes.
 Chart and pause stop their time; they continue drifting/aging while you are docked.
 A 128-canister limit bounds scene cost; if full, additional undropped cargo is
-counted as destroyed. The canister uses a shared low-poly mesh/material with
-analytic drift, not a rigid-body simulation. No ownership/reputation or NPC loot
+counted as destroyed. All 128 render instances are prepared during system loading and reused after
+pickup or expiry. Inactive instances are hidden. The canister uses a shared
+low-poly mesh/material with analytic drift, not a rigid-body simulation. Drift
+decay and the planet boundary are calculated once per update, shared by all
+canisters. Cargo survival still rolls against the actual manifest at death;
+preparing visuals does not preselect loot or freeze a merchant's changing cargo. No ownership/reputation or NPC loot
 collection system is added by this pass.
 
 The save remains version 1 with an optional `ship_class`; old saves default to
@@ -64,7 +68,8 @@ owns loss rolls, canisters and pickups; traffic/combat supply actual manifests.
 Validation: cargo smoke covers class/legacy saves, real NPC and quest deaths,
 random loss, duplicate prevention, delivery/reloading, partial/full/range/transit
 pickup, failed-save rollback, H input, player loss, ray selection, drift, pause,
-expiry and the object budget. Market, station markets, combat, ordnance, tactics,
+expiry, the object budget, reuse of prepared render instances and clean state
+when a canister is reused. Market, station markets, combat, ordnance, tactics,
 traffic, navigation, highways, lanes, mouse and knightly regression suites pass.
 Cargo also passed rendered Godot 4.6.3 OpenGL Compatibility. Godot 4.7 Forward+
 and large-battle performance remain unverified.

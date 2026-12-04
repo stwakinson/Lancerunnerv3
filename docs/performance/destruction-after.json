@@ -1,0 +1,30 @@
+{
+	"128_emit_calls": {
+		"max_us": 83,
+		"mean_us": 23.6171875,
+		"median_us": 22,
+		"p95_us": 26,
+		"samples": 128
+	},
+	"128_emit_live_resource_delta": 0,
+	"32_burst_update": {
+		"max_us": 1482,
+		"mean_us": 366.8,
+		"median_us": 342,
+		"p95_us": 482,
+		"samples": 600
+	},
+	"burst_roots_before_frame_flush": 32,
+	"display": "headless",
+	"engine": "4.7-stable (official)",
+	"expire_32_us": 41,
+	"first_emit_resource_delta": 0,
+	"first_emit_us": 91,
+	"idle_burst_roots": 32,
+	"late_active_bursts": 32,
+	"late_visible_geometry": 32,
+	"renderer": "forward_plus",
+	"scope": "CPU calls and live Godot resources; excludes user GPU and cargo/save work",
+	"setup_resource_delta": 131,
+	"setup_us": 2505
+}
