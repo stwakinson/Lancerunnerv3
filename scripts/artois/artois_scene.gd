@@ -6,6 +6,7 @@ const Contact = preload("res://scripts/artois/artois_contact.gd")
 const Picking = preload("res://scripts/artois/artois_picking.gd")
 const Chart = preload("res://scripts/artois/artois_chart.gd")
 const TargetHud = preload("res://scripts/artois/artois_target_hud.gd")
+const RenderWarmup = preload("res://scripts/core/render_warmup.gd")
 var free_mouse := false
 var pause_menu: Control
 var character_sheet: Control
@@ -43,6 +44,7 @@ func _ready() -> void:
 	landing_view.add_child(tavern)
 	tavern.visible = false
 	space_world.combat.configure(space_world, market_state)
+	_warm_destruction_visuals.call_deferred()
 	mission.configure(space_world)
 	mission.changed.connect(_mission_changed)
 	space_world.combat.player_destroyed.connect(func() -> void: _recover_from_defeat.call_deferred())
@@ -59,6 +61,13 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/menu.tscn"))
 	_centre_cursor()
 	_sync_mouse_mode()
+
+
+func _warm_destruction_visuals() -> void:
+	if not is_inside_tree(): return
+	var sources: Array[GeometryInstance3D] = space_world.combat.effects.warmup_sources()
+	sources.append_array(space_world.loot.warmup_sources())
+	await RenderWarmup.prewarm(self, sources)
 
 
 func _apply_loadout() -> void:

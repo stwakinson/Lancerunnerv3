@@ -50,7 +50,8 @@ func run() -> void:
 	check(fx.bursts.size() == fx.LIMIT, "Explosion spam must remain bounded")
 	fx.advance(4.0)
 	await process_frame
-	check(fx.bursts.is_empty() and fx.get_child_count() == 0, "All effect nodes expire without leaks")
+	check(fx.bursts.is_empty() and fx.get_child_count() == fx.LIMIT, "Expired effects return to the bounded warm pool")
+	check(fx.get_children().all(func(slot: Node3D) -> bool: return not slot.visible), "Idle pooled effects must be hidden")
 	combat.clear_encounter()
 	world.ship.position = world.target_position("planet_dock") + Vector3(0, 0, 65)
 	world.select_target("planet_dock")

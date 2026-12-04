@@ -1,0 +1,10 @@
+{
+	"32_late_draw_calls": 96,
+	"draw_calls": {
+		"0.12": 3,
+		"0.4": 3,
+		"0.8": 3
+	},
+	"renderer": "gl_compatibility",
+	"tag": "before"
+}
