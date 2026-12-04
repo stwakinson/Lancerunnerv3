@@ -2,6 +2,7 @@ extends Control
 ## Native Godot model viewer. Run scenes/ships/warden_pixel_preview.tscn.
 
 const SHIP_MODEL = preload("res://scripts/ships/warden_pixel_ship.gd")
+const RenderQuality = preload("res://scripts/core/render_quality.gd")
 const DEFAULT_PIXEL_SIZE := Vector2i(480, 270)
 const SMALL_PIXEL_SIZE := Vector2i(320, 180)
 const FOCUS := Vector3(0.0, 1.0, 0.0)
@@ -15,7 +16,8 @@ var model: Node3D
 var camera: Camera3D
 var ship_viewport: SubViewport
 var world: Node3D
-var pixel_size: Vector2i = DEFAULT_PIXEL_SIZE
+var pixel_size: Vector2i = Vector2i.ZERO
+var sharp_mode: bool = true
 var view_name: String = "three_quarter"
 
 var _environment: Environment
@@ -39,6 +41,9 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_viewport()
 	_build_ui()
+	resized.connect(_resize_render)
+	get_window().size_changed.connect(_resize_render)
+	_resize_render()
 	set_view("three_quarter")
 	_refresh_stats()
 
@@ -46,13 +51,10 @@ func _ready() -> void:
 func _build_viewport() -> void:
 	ship_viewport = SubViewport.new()
 	ship_viewport.name = "ShipViewport"
-	ship_viewport.size = pixel_size
+	pixel_size = RenderQuality.native_resolution(self)
+	RenderQuality.apply_3d(ship_viewport, pixel_size)
 	ship_viewport.own_world_3d = true
 	ship_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	ship_viewport.msaa_3d = Viewport.MSAA_DISABLED
-	ship_viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-	ship_viewport.use_taa = false
-	ship_viewport.use_debanding = false
 	add_child(ship_viewport)
 	world = Node3D.new()
 	world.name = "World"
@@ -170,7 +172,7 @@ func _build_ui() -> void:
 	footer_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	footer.add_child(footer_stack)
 	var hint := Label.new()
-	hint.text = "LMB drag: orbit   ·   Wheel: zoom   ·   P: pixel size   ·   C: clay   ·   Esc: menu"
+	hint.text = "LMB drag: orbit   ·   Wheel: zoom   ·   P: render size   ·   C: clay   ·   Esc: menu"
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", MUTED)
 	footer_stack.add_child(hint)
@@ -186,7 +188,7 @@ func _build_ui() -> void:
 	spacer.custom_minimum_size.x = 18.0
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	buttons.add_child(spacer)
-	_pixel_button = _button("480 × 270 [P]")
+	_pixel_button = _button("SHARP [P]")
 	_pixel_button.pressed.connect(toggle_pixel_resolution)
 	buttons.add_child(_pixel_button)
 	_clay_button = _button("Clay [C]")
@@ -245,14 +247,34 @@ func update_camera() -> void:
 func set_pixel_resolution(resolution: Vector2i) -> void:
 	if resolution != DEFAULT_PIXEL_SIZE and resolution != SMALL_PIXEL_SIZE:
 		return
+	sharp_mode = false
 	pixel_size = resolution
-	ship_viewport.size = resolution
-	_pixel_button.text = "%d × %d [P]" % [resolution.x, resolution.y]
+	_resize_render()
+
+
+func set_native_resolution() -> void:
+	sharp_mode = true
+	_resize_render()
+
+
+func _resize_render() -> void:
+	if sharp_mode:
+		pixel_size = RenderQuality.native_resolution(self)
+	RenderQuality.apply_3d(ship_viewport, pixel_size)
+	if not sharp_mode:
+		ship_viewport.msaa_3d = Viewport.MSAA_DISABLED
+	_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_pixel_button.text = "SHARP [P]" if sharp_mode else "%d × %d [P]" % [pixel_size.x, pixel_size.y]
 	_refresh_stats()
 
 
 func toggle_pixel_resolution() -> void:
-	set_pixel_resolution(SMALL_PIXEL_SIZE if pixel_size == DEFAULT_PIXEL_SIZE else DEFAULT_PIXEL_SIZE)
+	if sharp_mode:
+		set_pixel_resolution(DEFAULT_PIXEL_SIZE)
+	elif pixel_size == DEFAULT_PIXEL_SIZE:
+		set_pixel_resolution(SMALL_PIXEL_SIZE)
+	else:
+		set_native_resolution()
 
 
 func toggle_clay() -> void:
@@ -265,8 +287,8 @@ func toggle_clay() -> void:
 
 func _refresh_stats() -> void:
 	var triangles: int = int(model.get("triangle_count"))
-	_stats.text = "%s tris   /   1 atlas · 256 × 256   /   %d × %d native pixels   /   %s" % [
-		String.num_int64(triangles), pixel_size.x, pixel_size.y, "CLAY" if _clay else "TEXTURED"]
+	_stats.text = "%s tris   /   1 atlas · 256 × 256   /   %s · %d × %d   /   %s" % [
+		String.num_int64(triangles), "SHARP" if sharp_mode else "PIXEL", pixel_size.x, pixel_size.y, "CLAY" if _clay else "TEXTURED"]
 
 
 func capture_model_png(path: String, transparent: bool = true) -> Error:

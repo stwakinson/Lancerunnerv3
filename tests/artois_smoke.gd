@@ -73,7 +73,7 @@ func _run() -> void:
 		space.select_target("embry")
 		scene.free_mouse = true
 		await _click(scene, scene.size * 0.5)
-		check(space.selected_id == "asques_gate", "Selection must also work at native rendering resolution")
+		check(space.selected_id == "asques_gate", "Selection must also work in the optional low-resolution study mode")
 		scene.toggle_pixels()
 		space.select_target("embry")
 		scene.toggle_chart()

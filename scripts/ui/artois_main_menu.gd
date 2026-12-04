@@ -1,5 +1,6 @@
 extends Control
 ## Startup menu over an isolated living Artois vista. No player/save-world simulation.
+const RenderQuality = preload("res://scripts/core/render_quality.gd")
 const Backdrop = preload("res://scripts/menu/artois_menu_backdrop.gd")
 const GAME_SCENE := "res://scenes/loading.tscn"
 const INK := Color("0a1421")
@@ -20,11 +21,8 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	space_view = SubViewport.new()
 	space_view.name = "ArtoisMenuViewport"
-	space_view.size = Vector2i(640, 360)
+	RenderQuality.apply_3d(space_view, RenderQuality.native_resolution(self))
 	space_view.own_world_3d = true
-	space_view.msaa_3d = Viewport.MSAA_DISABLED
-	space_view.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-	space_view.use_taa = false
 	space_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(space_view)
 	backdrop = Backdrop.new()
@@ -53,10 +51,12 @@ func _ready() -> void:
 	_build_home()
 	_build_picker()
 	_build_studies()
+	get_window().size_changed.connect(_resize_ui)
 	resized.connect(_resize_ui)
 	_resize_ui()
 
 func _resize_ui() -> void:
+	if space_view != null: RenderQuality.apply_3d(space_view, RenderQuality.native_resolution(self))
 	var factor := minf(size.x / 1280.0, size.y / 720.0)
 	_ui.scale = Vector2.ONE * factor
 	_ui.position = (size - Vector2(1280, 720) * factor) * 0.5

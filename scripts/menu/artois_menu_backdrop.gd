@@ -2,14 +2,16 @@ extends Node3D
 ## Bounded title-screen scenery. No simulation, market, combat, or save state.
 
 const LocalModels = preload("res://scripts/artois/artois_local_models.gd")
+const LaneMotion = preload("res://scripts/menu/menu_orbital_lane.gd")
 const BATTLESHIP_TEXTURE := "res://assets/artois/menu/valois_battleship.png"
-const BATTLESHIP_POSITION := Vector3(84.0, 39.0, -260.0)
+const BATTLESHIP_POSITION := Vector3(84.0, 39.0, -310.0)
 const BATTLESHIP_WIDTH := 296.0
 const TRAFFIC_COUNT := 26
+const LANE_HEIGHT := 8.0
 const GATE_POINTS: Array[Vector3] = [
 	Vector3(122.0, -64.0, -142.0),
-	Vector3(131.0, -50.0, -210.0),
-	Vector3(141.0, -34.0, -294.0),
+	Vector3(130.4, -51.12, -211.44),
+	Vector3(140.3, -35.94, -293.28),
 	Vector3(152.0, -18.0, -390.0),
 ]
 
@@ -20,10 +22,14 @@ var traffic: Array[Node3D] = []
 var elapsed: float = 0.0
 var gates: Array[Node3D] = []
 var sky_material: ShaderMaterial
+var sun: MeshInstance3D
+var lane_positions: Dictionary[int, PackedVector3Array] = {}
+var traffic_state: Array[Dictionary] = []
 
 var _models: RefCounted = LocalModels.new()
-var _routes: Array[Dictionary] = []
-var _filament_material: ShaderMaterial
+var _lane_motion: Array[RefCounted] = []
+var _traffic_offsets: Array[float] = []
+var _filament_materials: Array[ShaderMaterial] = []
 var _battleship_loaded: bool = false
 var _asset_retry: float = 0.0
 
@@ -41,6 +47,8 @@ func _ready() -> void:
 	camera.far = 1800.0
 	camera.current = true
 	add_child(camera)
+	camera.look_at(Vector3(20.0, 7.0, -500.0), Vector3.UP)
+	_build_sun()
 	advance(0.0)
 
 
@@ -116,7 +124,7 @@ func _build_battleship() -> void:
 	battleship.position = BATTLESHIP_POSITION
 	battleship.centered = true
 	battleship.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	battleship.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	battleship.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	battleship.shaded = false
 	battleship.double_sided = true
 	battleship.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
@@ -144,6 +152,38 @@ func load_battleship_texture() -> bool:
 	return true
 
 
+func _build_sun() -> void:
+	sun = MeshInstance3D.new()
+	sun.name = "ValoisRightSunCorona"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(260.0, 260.0)
+	sun.mesh = quad
+	var corona := ShaderMaterial.new()
+	corona.shader = preload("res://shaders/benchmark/sun.gdshader")
+	sun.material_override = corona
+	sun.position = Vector3(650.0, 88.0, -760.0)
+	sun.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sun)
+	sun.look_at(camera.global_position, Vector3.UP)
+	var core := MeshInstance3D.new()
+	core.name = "VisibleWarmSolarDisc"
+	var sphere := SphereMesh.new()
+	sphere.radius = 11.0
+	sphere.height = 22.0
+	sphere.radial_segments = 40
+	sphere.rings = 20
+	core.mesh = sphere
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color("fff0c4")
+	material.emission_enabled = true
+	material.emission = Color("fff0c4")
+	material.emission_energy_multiplier = 1.5
+	core.material_override = material
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sun.add_child(core)
+
+
 func _metal(colour: Color, emission: float = 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = colour
@@ -164,67 +204,83 @@ func _axis_basis(axis: Vector3) -> Basis:
 
 
 func _build_gates() -> void:
-	var gold: StandardMaterial3D = _metal(Color("efbc67"), 1.3)
+	var axis: Vector3 = GATE_POINTS[0].direction_to(GATE_POINTS[-1])
 	var bronze: StandardMaterial3D = _metal(Color("6b553b"))
 	var iron: StandardMaterial3D = _metal(Color("263445"))
 	var torus := TorusMesh.new()
-	torus.inner_radius = 13.7
-	torus.outer_radius = 15.0
-	torus.rings = 40
-	torus.ring_segments = 6
+	torus.inner_radius = 5.4
+	torus.outer_radius = 6.1
+	torus.rings = 48
+	torus.ring_segments = 8
 	var outer := TorusMesh.new()
-	outer.inner_radius = 16.0
-	outer.outer_radius = 17.0
-	outer.rings = 40
-	outer.ring_segments = 6
+	outer.inner_radius = 6.5
+	outer.outer_radius = 7.2
+	outer.rings = 48
+	outer.ring_segments = 8
 	var brace_mesh := BoxMesh.new()
-	brace_mesh.size = Vector3(3.0, 4.0, 2.7)
+	brace_mesh.size = Vector3(1.4, 1.9, 1.4)
 	var beacon_mesh := BoxMesh.new()
-	beacon_mesh.size = Vector3(1.3, 0.6, 2.9)
-	for index: int in range(GATE_POINTS.size()):
-		var gate := Node3D.new()
-		gate.name = "GoldenGate%02d" % index
-		gate.position = GATE_POINTS[index]
-		var tangent: Vector3 = Vector3(0.11, 0.17, -0.98).normalized()
-		gate.basis = _axis_basis(tangent)
-		add_child(gate)
-		gates.append(gate)
-		var ring := MeshInstance3D.new()
-		ring.mesh = torus
-		ring.material_override = gold
-		ring.position.y = -0.9
-		gate.add_child(ring)
-		var frame := MeshInstance3D.new()
-		frame.mesh = outer
-		frame.material_override = bronze
-		frame.position.y = 0.9
-		gate.add_child(frame)
-		for arm: int in range(4):
-			var angle: float = float(arm) * PI / 2.0
-			var at := Vector3(cos(angle), 0.0, sin(angle)) * 16.0
-			var brace := MeshInstance3D.new()
-			brace.mesh = brace_mesh
-			brace.material_override = iron
-			brace.position = at
-			brace.rotation.y = -angle
-			gate.add_child(brace)
-			var beacon := MeshInstance3D.new()
-			beacon.mesh = beacon_mesh
-			beacon.material_override = gold
-			beacon.position = at - Vector3(0.0, 2.05, 0.0)
-			beacon.rotation.y = -angle
-			gate.add_child(beacon)
-	_filament_material = ShaderMaterial.new()
-	_filament_material.shader = preload("res://shaders/menu/orbital_filament.gdshader")
-	var core: StandardMaterial3D = _metal(Color("e9c27e"), 1.15)
-	var path: Array[Vector3] = [Vector3(118.0, -100.0, -65.0)]
-	path.append_array(GATE_POINTS)
-	path.append(Vector3(170.0, 8.0, -535.0))
-	for index: int in range(path.size() - 1):
-		var start: Vector3 = path[index]
-		var finish: Vector3 = path[index + 1]
-		_add_filament_segment(start, finish, 0.16, core)
-		_add_filament_segment(start, finish, 1.2, _filament_material)
+	beacon_mesh.size = Vector3(0.6, 0.3, 1.5)
+	for lane_sign: int in [1, -1]:
+		var colour := Color("efbc67") if lane_sign > 0 else Color("c4d8b5")
+		var gold: StandardMaterial3D = _metal(colour, 1.3)
+		var points := PackedVector3Array()
+		for index: int in range(GATE_POINTS.size()):
+			var gate := Node3D.new()
+			gate.name = "OrbitalGate_%s_%02d" % ["Outbound" if lane_sign > 0 else "Inbound", index]
+			gate.position = GATE_POINTS[index] + Vector3.UP * LANE_HEIGHT * float(lane_sign)
+			gate.basis = _axis_basis(axis * float(lane_sign))
+			gate.set_meta("lane_sign", lane_sign)
+			gate.set_meta("gate_index", index)
+			gate.set_meta("travel_index", index if lane_sign > 0 else 3 - index)
+			gate.set_meta("entrance", index == (0 if lane_sign > 0 else 3))
+			add_child(gate)
+			gates.append(gate)
+			points.append(gate.position)
+			var ring := MeshInstance3D.new()
+			ring.mesh = torus
+			ring.material_override = gold
+			gate.add_child(ring)
+			var frame := MeshInstance3D.new()
+			frame.mesh = outer
+			frame.material_override = bronze
+			frame.position.y = 0.8
+			gate.add_child(frame)
+			for arm: int in range(4):
+				var angle: float = float(arm) * PI / 2.0
+				var at := Vector3(cos(angle), 0.0, sin(angle)) * 6.8
+				var brace := MeshInstance3D.new()
+				brace.mesh = brace_mesh
+				brace.material_override = iron
+				brace.position = at
+				brace.rotation.y = -angle
+				gate.add_child(brace)
+				var beacon := MeshInstance3D.new()
+				beacon.mesh = beacon_mesh
+				beacon.material_override = gold
+				beacon.position = at - Vector3(0.0, 0.98, 0.0)
+				beacon.rotation.y = -angle
+				gate.add_child(beacon)
+		if lane_sign < 0:
+			points.reverse()
+		lane_positions[lane_sign] = points
+		var stream := ShaderMaterial.new()
+		stream.shader = preload("res://shaders/menu/orbital_filament.gdshader")
+		stream.set_shader_parameter("stream_color", colour)
+		stream.set_shader_parameter("direction", float(lane_sign))
+		_filament_materials.append(stream)
+		var start: Vector3 = GATE_POINTS[0] + Vector3.UP * LANE_HEIGHT * float(lane_sign)
+		var finish: Vector3 = GATE_POINTS[-1] + Vector3.UP * LANE_HEIGHT * float(lane_sign)
+		var core: StandardMaterial3D = _metal(colour, 1.15)
+		_add_filament_segment(start, finish, 0.12, core)
+		_add_filament_segment(start, finish, 0.7, stream)
+		# Two short feeder wisps converge before each entrance, away from traffic.
+		var entry: Vector3 = points[0]
+		var travel_axis: Vector3 = points[0].direction_to(points[-1])
+		var right: Vector3 = _axis_basis(travel_axis).x
+		for side: float in [-1.0, 1.0]:
+			_add_filament_segment(entry - travel_axis * 30.0 + right * side * 8.0,
+				entry - travel_axis * 3.0, 0.28, stream)
 
 
 func _add_filament_segment(start: Vector3, finish: Vector3, radius: float, material: Material) -> void:
@@ -232,7 +288,7 @@ func _add_filament_segment(start: Vector3, finish: Vector3, radius: float, mater
 	cylinder.top_radius = radius
 	cylinder.bottom_radius = radius
 	cylinder.height = start.distance_to(finish)
-	cylinder.radial_segments = 8
+	cylinder.radial_segments = 10
 	cylinder.rings = 1
 	var beam := MeshInstance3D.new()
 	beam.name = "OrbitalFilament"
@@ -250,44 +306,31 @@ func _build_traffic() -> void:
 		var profile: String = profiles[index % profiles.size()]
 		var vessel: MeshInstance3D = _models.call("make", profile) as MeshInstance3D
 		vessel.name = "MenuTraffic%02d_%s" % [index, profile]
-		var size: float = 0.3 + float(index % 5) * 0.045
-		if index >= 12:
-			size *= 0.78
-		vessel.scale = Vector3.ONE * size
+		vessel.scale = Vector3.ONE * (0.24 + float(index % 4) * 0.035)
 		vessel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var lane_sign: int = 1 if index % 2 == 0 else -1
+		vessel.set_meta("lane_sign", lane_sign)
 		add_child(vessel)
 		traffic.append(vessel)
-		_routes.append({
-			"kind": 0 if index < 12 else (1 if index < 20 else 2),
-			"offset": fmod(float(index) * 0.381966, 1.0),
-			"period": 76.0 + float(index % 7) * 11.0,
-			"direction": -1.0 if index % 3 == 0 else 1.0,
-			"lane": -3.6 if index % 2 == 0 else 3.6,
-			"phase": float(index) * 1.618,
-		})
+		var points: PackedVector3Array = lane_positions[lane_sign]
+		var motion: RefCounted = LaneMotion.new()
+		motion.call("configure", points[0], points[-1], 8.0 + float(index % 5) * 0.35)
+		_lane_motion.append(motion)
+		var offset: float = fposmod(float(index >> 1) / 13.0 + (0.07 if lane_sign < 0 else 0.0), 1.0)
+		_traffic_offsets.append(offset * float(motion.get("cycle_seconds")))
+		traffic_state.append({})
 
 
-func _route_point(route: Dictionary, progress: float) -> Vector3:
-	var lane: float = float(route["lane"])
-	var phase: float = float(route["phase"])
-	match int(route["kind"]):
-		0:
-			var start := Vector3(118.0 + lane, -100.0, -65.0)
-			var control_a := Vector3(124.0 + lane, -59.0, -155.0)
-			var control_b := Vector3(149.0 + lane, -23.0, -355.0)
-			var finish := Vector3(220.0 + lane, 42.0, -650.0)
-			return start.bezier_interpolate(control_a, control_b, finish, progress)
-		1:
-			var start := Vector3(-570.0, 24.0 + lane, -510.0)
-			var control_a := Vector3(-120.0, 30.0 + lane, -440.0)
-			var control_b := Vector3(170.0, 39.0 + lane, -450.0)
-			var finish := Vector3(620.0, 15.0 + lane, -570.0)
-			return start.bezier_interpolate(control_a, control_b, finish, progress)
-		_:
-			var angle: float = progress * TAU
-			return Vector3(143.0 + cos(angle) * 102.0,
-				-18.0 + sin(angle * 2.0 + phase) * 15.0,
-				-290.0 + sin(angle) * 85.0)
+func sample_lane(lane_sign: int, distance: float) -> Vector3:
+	## Distance is measured along this direction from its entrance gate.
+	var points: PackedVector3Array = lane_positions[lane_sign]
+	return points[0] + points[0].direction_to(points[-1]) * distance
+
+
+func sample_traffic(index: int, at_elapsed: float) -> Dictionary:
+	var state: Dictionary = _lane_motion[index].call("sample", at_elapsed + _traffic_offsets[index])
+	state["lane_sign"] = int(traffic[index].get_meta("lane_sign"))
+	return state
 
 
 func advance(delta: float) -> void:
@@ -298,19 +341,17 @@ func advance(delta: float) -> void:
 			_asset_retry = 0.0
 			load_battleship_texture()
 	for index: int in range(traffic.size()):
-		var route: Dictionary = _routes[index]
-		var travel_sign: float = float(route["direction"])
-		var progress: float = fposmod(float(route["offset"]) + elapsed * travel_sign / float(route["period"]), 1.0)
-		var at: Vector3 = _route_point(route, progress)
-		var ahead: Vector3 = _route_point(route, clampf(progress + 0.001 * travel_sign, 0.0, 1.0))
-		traffic[index].position = at
-		if at.distance_squared_to(ahead) > 0.000001:
-			traffic[index].look_at(ahead, Vector3.UP)
-	battleship.position = BATTLESHIP_POSITION + Vector3(0.28 * sin(elapsed * 0.071), 0.45 * sin(elapsed * 0.13), 0.0)
+		var state: Dictionary = sample_traffic(index, elapsed)
+		traffic_state[index] = state
+		traffic[index].position = state["position"]
+		traffic[index].look_at(traffic[index].position + (state["direction"] as Vector3), Vector3.UP)
+		(traffic[index] as GeometryInstance3D).transparency = 1.0 - float(state["opacity"])
+		for key: String in ["lane_sign", "along", "speed", "normal_speed", "highway_speed", "phase", "travel_phase", "cruising", "captured"]:
+			traffic[index].set_meta(key, state[key])
 	planet.rotation.y = elapsed * 0.00045
-	_filament_material.set_shader_parameter("elapsed", elapsed)
-	# Subpixel drift at 640 x 360; camera stays aimed straight down -Z.
-	camera.position = Vector3(0.18 * sin(elapsed * 0.045), 0.12 * sin(elapsed * 0.031), 0.0)
+	for stream: ShaderMaterial in _filament_materials:
+		stream.set_shader_parameter("elapsed", elapsed)
+	# Camera and painted battleship remain fixed to avoid texture crawl.
 
 
 func _process(delta: float) -> void:

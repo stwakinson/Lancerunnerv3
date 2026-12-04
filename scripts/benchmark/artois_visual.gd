@@ -8,6 +8,7 @@ const MarketState = preload("res://scripts/benchmark/landing_market_state.gd")
 const ShopPanel = preload("res://scripts/benchmark/landing_shop_panel.gd")
 const Hotspots = preload("res://scripts/benchmark/landing_shop_hotspots.gd")
 const Landing = preload("res://scripts/benchmark/benchmark_landing.gd")
+const RenderQuality = preload("res://scripts/core/render_quality.gd")
 const PIXEL_SIZE := Vector2i(640, 360)
 const INK := Color("0b1724")
 const PAPER := Color("e0e5e5")
@@ -19,7 +20,7 @@ var landing_view: SubViewport
 var space_world: Node3D
 var landing_world: Node2D
 var landed := false
-var pixel_mode := true
+var pixel_mode := false
 var transitioning := false
 var _space_image: TextureRect
 var _landing_image: TextureRect
@@ -51,6 +52,7 @@ func _ready() -> void:
 	market_state.set_market("planet_dock")
 	_build_views()
 	_build_ui()
+	get_window().size_changed.connect(_resize_views)
 	_update_labels()
 	if _smoke:
 		_run_smoke.call_deferred()
@@ -59,20 +61,18 @@ func _ready() -> void:
 func _build_views() -> void:
 	space_view = SubViewport.new()
 	space_view.name = "SpaceViewport"
-	space_view.size = PIXEL_SIZE
+	RenderQuality.apply_3d(space_view, RenderQuality.native_resolution(self))
 	space_view.own_world_3d = true
 	space_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	space_view.msaa_3d = Viewport.MSAA_DISABLED
 	add_child(space_view)
 	space_world = _create_space_world()
 	space_view.add_child(space_world)
 	_space_image = _image(space_view)
 	landing_view = SubViewport.new()
 	landing_view.name = "LandingViewport"
-	landing_view.size = PIXEL_SIZE
-	landing_view.disable_3d = true
 	landing_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(landing_view)
+	RenderQuality.apply_2d(landing_view, RenderQuality.native_resolution(self), PIXEL_SIZE)
 	landing_world = _create_landing_world()
 	landing_view.add_child(landing_world)
 	_landing_image = _image(landing_view)
@@ -205,8 +205,18 @@ func _resize_ui(ui: Control) -> void:
 	var factor := minf(size.x / 1280.0, size.y / 720.0)
 	ui.scale = Vector2.ONE * factor
 	ui.position = (size - Vector2(1280, 720) * factor) * 0.5
-	if not pixel_mode:
-		space_view.size = Vector2i(maxi(640, roundi(size.x)), maxi(360, roundi(size.y)))
+	_resize_views()
+
+
+func _resize_views() -> void:
+	var native_size: Vector2i = RenderQuality.native_resolution(self)
+	RenderQuality.apply_3d(space_view, PIXEL_SIZE if pixel_mode else native_size)
+	if pixel_mode:
+		space_view.msaa_3d = Viewport.MSAA_DISABLED
+	RenderQuality.apply_2d(landing_view, native_size, PIXEL_SIZE)
+	_space_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_landing_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_refresh_render_label()
 
 
 func _process(delta: float) -> void:
@@ -227,10 +237,7 @@ func _process(delta: float) -> void:
 
 func toggle_pixels() -> void:
 	pixel_mode = not pixel_mode
-	space_view.size = PIXEL_SIZE if pixel_mode else Vector2i(maxi(640, roundi(size.x)), maxi(360, roundi(size.y)))
-	space_view.msaa_3d = Viewport.MSAA_DISABLED if pixel_mode else Viewport.MSAA_2X
-	_space_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if pixel_mode else CanvasItem.TEXTURE_FILTER_LINEAR
-	# Landing art stays at its authored pixel grid in both space-render modes.
+	_resize_views()
 	_update_labels()
 
 
@@ -293,9 +300,17 @@ func _update_labels() -> void:
 	_hint.text = "Mouse: look around   ·   A/D: pan   ·   R: centre view   ·   C: cinematic drift   ·   L: depth   ·   F: rain" if landed else "W/S thrust   ·   A/D strafe   ·   Q/E climb   ·   Shift boost   ·   Space fire   ·   RMB drag: look   ·   R: reset view"
 	_subheading.text = "AGINCOURT CASTLE  /  ARTOIS  /  VALOIS SPACE" if landed else "ARTOIS SYSTEM  /  EMBRY FIELD EDGE  /  VALOIS SPACE"
 	_dock_button.text = "ENTER  LAUNCH TO SPACE" if landed else "ENTER  PREVIEW DOCKING"
-	_pixel_button.text = "P  SPACE: " + ("PIXEL" if pixel_mode else "SMOOTH")
-	_render_label.text = "SPACE 640 × 360 · NEAREST" if pixel_mode else "SPACE NATIVE RESOLUTION · MSAA"
+	_pixel_button.text = "P  SPACE: " + ("PIXEL" if pixel_mode else "SHARP")
+	_refresh_render_label()
 	_status.text = "DOCKED   /   CLICK COMMODITIES OR SHIP OUTFITTER TO TRADE" if landed else "EMBRY FIELD EDGE   /   DOCKING PREVIEW AVAILABLE"
+
+
+func _refresh_render_label() -> void:
+	if _render_label == null:
+		return
+	var dimensions: Vector2i = landing_view.size if landed else space_view.size
+	var mode: String = "SHARP" if landed or not pixel_mode else "PIXEL"
+	_render_label.text = "%s %s · %d × %d" % ["LANDING" if landed else "SPACE", mode, dimensions.x, dimensions.y]
 
 
 func open_shop(kind: String) -> void:
@@ -372,11 +387,12 @@ func _run_smoke() -> void:
 		await get_tree().process_frame
 	assert(space_world.get_node("EngineTrails").get_child(0).mesh != null, "Exhaust ribbon must build geometry")
 	await _capture(capture_dir, "artois-space.png")
-	toggle_pixels()
-	assert(space_view.size.x >= 640 and not pixel_mode)
-	await _capture(capture_dir, "artois-space-smooth.png")
+	assert(not pixel_mode and space_view.size == RenderQuality.native_resolution(self))
+	await _capture(capture_dir, "artois-space-sharp.png")
 	toggle_pixels()
 	assert(space_view.size == PIXEL_SIZE and pixel_mode)
+	toggle_pixels()
+	assert(not pixel_mode and space_view.size == RenderQuality.native_resolution(self))
 	await toggle_docking()
 	assert(landed and _landing_image.visible and not _space_image.visible)
 	landing_world.advance(0.1, Vector2(1, 0.5))

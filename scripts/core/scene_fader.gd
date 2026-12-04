@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const RenderQuality = preload("res://scripts/core/render_quality.gd")
+
 # Autoloaded as SceneFader. Fades to black, swaps scenes, then fades back in,
 # so moving between the menu and the game never cuts hard. Runs while the tree
 # is paused (the pause menu calls it) and unpauses before the new scene starts.
@@ -12,6 +14,7 @@ var _black: ColorRect
 
 
 func _ready() -> void:
+	RenderQuality.enforce_vsync(get_window())
 	layer = 100
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_black = ColorRect.new()
