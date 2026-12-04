@@ -14,7 +14,7 @@ var _atlas: AtlasTexture
 var hit_rect: Rect2
 
 func _ready() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_atlas = AtlasTexture.new()
 	_atlas.atlas = atlas_texture
 	var cell := Vector2(atlas_texture.get_size()) / Vector2(atlas_grid)

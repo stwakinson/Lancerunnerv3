@@ -42,8 +42,13 @@ func run() -> void:
 	check(world.battleship.visible and world.battleship.texture != null, "Real Valois billboard must load at startup")
 	var cutout: Image = world.battleship.texture.get_image()
 	check(cutout.get_pixel(0, 0).a < 0.1 and cutout.detect_alpha() != Image.ALPHA_NONE, "Battleship art must have actual transparent alpha")
-	check(scene.space_view.size == Vector2i(640, 360), "Background must retain game's pixel grid")
-	check(world.traffic.size() == 26 and world.gates.size() == 4, "Menu traffic and gate population must stay bounded")
+	check(scene.space_view.size == Vector2i(1280, 720), "Background must render at native window resolution")
+	check(scene.space_view.scaling_3d_scale == 1.0 and not scene.space_view.use_taa, "Source art must not receive a fullscreen upscale or temporal blur")
+	check(world.traffic.size() == 26 and world.gates.size() == 8, "Menu traffic and gate population must stay bounded")
+	check(world.battleship.position.z < -300.0, "Battleship is set farther back")
+	check(world.camera.unproject_position(world.sun.global_position).x > world.camera.unproject_position(world.battleship.global_position).x, "Sun must be visible to the right of the battleship")
+	var camera_pose: Transform3D = world.camera.transform
+	var battleship_pose: Transform3D = world.battleship.transform
 	var positions := []
 	for ship in world.traffic: positions.append(ship.position)
 	var count := world.get_child_count()
@@ -54,6 +59,7 @@ func run() -> void:
 	check(moved > 20, "Traffic must genuinely move along its routes")
 	world.advance(6000)
 	check(world.traffic.size() == 26 and world.get_child_count() == count, "Background routes must loop without spawning unbounded ships")
+	check(world.camera.transform.is_equal_approx(camera_pose) and world.battleship.transform.is_equal_approx(battleship_pose), "Fixed camera and billboard avoid subpixel bobbing")
 	var studies: Button = scene.find_child("StudiesButton", true, false)
 	if DisplayServer.get_name() == "headless": studies.pressed.emit()
 	else: await click(studies)

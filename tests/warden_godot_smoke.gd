@@ -45,8 +45,8 @@ func run() -> void:
 	current_scene = scene
 	root.size = Vector2i(1280, 720)
 	while root.get_node("SceneFader").busy: await process_frame
-	check(scene.ship_viewport.size == Vector2i(480, 270), "Preview starts at actual low-resolution pixel grid")
-	check(scene.ship_viewport.msaa_3d == Viewport.MSAA_DISABLED, "No smoothing of pixel silhouette")
+	check(scene.sharp_mode and scene.ship_viewport.size == Vector2i(1280, 720), "Preview starts SHARP at native window resolution")
+	check(scene.ship_viewport.scaling_3d_scale == 1.0 and not scene.ship_viewport.use_taa, "Preview preserves source pixel art without fullscreen upscaling or temporal blur")
 	for view in ["front", "side", "rear", "three_quarter"]:
 		scene.set_view(view)
 		await process_frame
@@ -59,7 +59,7 @@ func run() -> void:
 	check(scene.model.get_node("Hull").material_override != null, "Clay mode exposes true geometry")
 	scene.toggle_clay()
 	check(scene.model.get_node("Hull").material_override == null, "Texturing restores exact shared material")
-	scene.set_pixel_resolution(Vector2i(480, 270))
+	scene.set_native_resolution()
 	scene.set_view("three_quarter")
 	if not capture_dir.is_empty() and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
