@@ -181,5 +181,9 @@ func run() -> void:
 		guarding.advance(0.45, world.ship, Vector3.ZERO, false, 1, 0)
 		scene.target_hud.queue_redraw()
 		await scene._capture(capture_dir, "artois-enemy-guard.png")
+	combat.audio.stop_all()
+	current_scene = null
+	scene.queue_free()
+	await create_timer(0.1).timeout
 	print("TACTICAL AI: %s" % ("PASS" if failures == 0 else "FAIL %d" % failures))
 	quit(0 if failures == 0 else 1)

@@ -133,6 +133,7 @@ func launch() -> bool:
 	if missile_cooldown > 0: return false
 	if combat.defence.energy < 12.0:
 		notify("INSUFFICIENT ENERGY / MISSILE REQUIRES 12")
+		combat.audio.play_event("energy_empty")
 		return false
 	var error := market.consume(selected_missile)
 	if not error.is_empty():
@@ -160,6 +161,7 @@ func launch() -> bool:
 	shot.set_meta("speed", stats.speed)
 	shot.set_meta("target", lock_id)
 	world.shots.append(shot)
+	combat.audio.play_event("missile_launch")
 	missile_cooldown = 1.2
 	notify(str(stats.name) + " AWAY")
 	return true
@@ -186,5 +188,6 @@ func use_recovery(id: String) -> bool:
 		combat.shield = minf(combat.shield_max, combat.shield + 90.0)
 		combat._shield_flash = 0.25
 	recovery_cooldown = 3.0
+	combat.audio.play_event("recovery", Vector3.INF, 0.8)
 	notify("ARMOURER'S MITES / HULL + ARMOUR REPAIRED" if id == "armourer_mites" else "WARD PHIAL / SHIELDS RESTORED")
 	return true

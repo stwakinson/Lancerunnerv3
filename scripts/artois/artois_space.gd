@@ -86,6 +86,7 @@ func tap_direction(key: int, now: float) -> bool:
 		dodge.start(ship.basis * DIRECTIONS[key], profile)
 		dodge_velocity = dodge.velocity
 	dodge_cooldown = maxf(0.65, dodge.duration() + 0.15)
+	combat.audio.play_event("dodge", Vector3.INF, 0.7)
 	return true
 
 
@@ -252,6 +253,7 @@ func prepare_launch() -> void:
 	selected_id = active_port
 	arrival_message = "LAUNCH COMPLETE"
 	combat.clear_projectiles()
+	combat.feedback.reset()
 	# Old trails and shots must not connect across the landing transition.
 	for shot in shots: shot.queue_free()
 	shots.clear()
@@ -306,6 +308,7 @@ func advance(delta: float, steering: Vector2, thrust: float, boosting: bool, fir
 		ship.engines[i].visible = speed > 0.5
 		ship.engines[i].scale.z = clampf(speed / NORMAL_SPEED, 0, 2) * (1.0 + (0.6 if boosting or cruise or autopilot or highways.attached() else 0.12) * (1.0 + sin(elapsed * 23)))
 	traffic.advance(delta)
+	combat.presentation.boosting = boosting
 	combat.advance(delta)
 	loot.advance(delta)
 	if firing and not cruise: _fire_shot()

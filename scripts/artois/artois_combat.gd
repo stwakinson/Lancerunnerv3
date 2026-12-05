@@ -8,6 +8,7 @@ const FighterBrain = preload("res://scripts/artois/artois_fighter_brain.gd")
 const Ordnance = preload("res://scripts/artois/artois_ordnance.gd")
 const Defence = preload("res://scripts/artois/artois_ship_defence.gd")
 const Fighter = preload("res://scripts/benchmark/voxel_ship.gd")
+const Presentation = preload("res://scripts/artois/artois_combat_presentation.gd")
 const WEAPONS := {
 	"pulse_laser": {"energy": 12.0, "damage": 48.0, "interval": 0.38, "speed": 187.5, "colour": "8ae5ed", "life": 5.0},
 	"autocannon": {"energy": 6.0, "damage": 24.0, "interval": 0.16, "speed": 165.0, "colour": "ffce7c", "life": 3.5},
@@ -34,11 +35,16 @@ var _shield_flash := 0.0
 var _bubble: MeshInstance3D
 var _mounts: Node3D
 var effects := preload("res://scripts/artois/artois_combat_effects.gd").new()
+var presentation := Presentation.new()
+var feedback: RefCounted = presentation.feedback
+var audio: Node = presentation.audio
 
 
 func configure(space: Node3D, market: LandingMarketState) -> void:
 	world = space
 	if effects.get_parent() == null: add_child(effects)
+	if presentation.get_parent() == null: add_child(presentation)
+	presentation.configure(space)
 	world.cancel_dodge()
 	var profile: Dictionary = market.Ships.profile(market.ship_class)
 	hull_max = float(profile.hull)
@@ -81,6 +87,7 @@ func configure(space: Node3D, market: LandingMarketState) -> void:
 
 
 func repair() -> void:
+	presentation.reset()
 	defence.repair()
 	if world.ship.has_meta("cargo_dropped"): world.ship.remove_meta("cargo_dropped")
 	guard_requested = false
@@ -100,7 +107,9 @@ func fire() -> void:
 		var id: String = weapons[slot]
 		if id == "missile_rack" or not WEAPONS.has(id) or _cooldowns[slot] > 0: continue
 		var stats: Dictionary = WEAPONS[id]
-		if not defence.spend(float(stats.energy)): continue
+		if not defence.spend(float(stats.energy)):
+			audio.play_event("energy_empty")
+			continue
 		_cooldowns[slot] = stats.interval
 		var at: Vector3 = world.ship.global_transform * Vector3(-1.05 if slot == 0 else 1.05, 0.12, -3.0)
 		ordnance.update_aim()
@@ -110,6 +119,7 @@ func fire() -> void:
 		shot.set_meta("weapon", id)
 		shot.set_meta("target", "")
 		world.shots.append(shot)
+		presentation.shot(id, at, true)
 
 
 func _projectile(at: Vector3, velocity: Vector3, damage: float, colour: String, life: float) -> MeshInstance3D:
@@ -172,8 +182,10 @@ func enemy(id: String) -> Node3D:
 
 
 func clear_encounter() -> void:
+	var selected_enemy := enemies.any(func(fighter: Node3D) -> bool: return str(fighter.get_meta("id")) == world.selected_id)
 	for fighter in enemies: fighter.queue_free()
 	enemies.clear()
+	if selected_enemy: world.select_target(world.DOCK_ID)
 	clear_projectiles()
 
 
@@ -214,12 +226,14 @@ func advance(delta: float) -> void:
 		var action: Dictionary = brain.advance(delta, world.ship, world.velocity, committed_attackers("player") < 2, float(fighter.get_meta("hull")) / float(fighter.get_meta("hull_max", 65.0)), disruption)
 		if action.fire:
 			var shot := _projectile(fighter.position - fighter.basis.z.normalized() * 5, action.direction * 110.0 + brain.velocity, 26.0, "ff7059", 3.5)
+			presentation.shot("pulse_laser", shot.global_position, false)
 			shot.set_meta("source", str(fighter.get_meta("id")))
 			hostile_shots.append(shot)
 
 	_advance_shots(world.shots, delta, true)
 	_advance_shots(hostile_shots, delta, false)
 	effects.advance(delta)
+	presentation.advance(delta)
 
 
 func _advance_shots(list: Array, delta: float, friendly: bool) -> void:
@@ -286,15 +300,20 @@ func damage_player(amount: float, hull_amount: float = -1.0, source: Vector3 = V
 	if dead or amount <= 0: return
 	var original := amount
 	amount = defence.block(amount, source, world.ship)
+	var blocked := original - amount
 	if hull_amount >= 0: hull_amount *= amount / original
 	if amount <= 0: return
 	_since_hit = 0
 	var absorbed := minf(shield, amount)
+	var ward_before := shield
 	shield -= absorbed
 	var remaining := (amount if hull_amount < 0 else hull_amount) * (1.0 - absorbed / amount)
 	var plated := minf(defence.armour, remaining)
 	defence.armour -= plated
 	hull = maxf(0.0, hull - (remaining - plated))
+	if blocked > 0.0 or absorbed > 0.0 or remaining > 0.0:
+		var layer := Presentation.damage_kind(blocked, absorbed, plated, remaining - plated)
+		presentation.hit(layer, world.ship.position, source, true, false, clampf(original / 45.0, 0.4, 1.2), hull <= 0.0, ward_before > 0.0 and shield <= 0.0)
 	impact(world.ship.position, source, 3.2, absorbed > 0)
 	if absorbed > 0: _shield_flash = 0.25
 	if hull <= 0:
@@ -313,12 +332,18 @@ func damage_enemy(id: String, amount: float, hull_amount: float = -1.0, source_p
 	world.law.record(fighter, str(fighter.get_meta("faction", "freebooter")), false)
 	var original := amount
 	amount = fighter.get_meta("brain").block_damage(amount, source_position)
+	var blocked := original - amount
 	if hull_amount >= 0: hull_amount *= amount / original
 	if amount <= 0: return
 	var absorbed := minf(float(fighter.get_meta("shield")), amount)
+	var ward_before: float = fighter.get_meta("shield")
 	fighter.set_meta("shield", float(fighter.get_meta("shield")) - absorbed)
 	var health := maxf(0.0, float(fighter.get_meta("hull")) - (amount if hull_amount < 0 else hull_amount) * (1.0 - absorbed / amount))
 	fighter.set_meta("hull", health)
+	var hull_loss: float = (amount if hull_amount < 0 else hull_amount) * (1.0 - absorbed / amount)
+	if blocked > 0.0 or absorbed > 0.0 or hull_loss > 0.0:
+		var layer := Presentation.damage_kind(blocked, absorbed, 0.0, hull_loss)
+		presentation.hit(layer, fighter.position, source_position, false, true, clampf(original / 45.0, 0.4, 1.2), health <= 0.0, ward_before > 0.0 and float(fighter.get_meta("shield")) <= 0.0)
 	impact(fighter.position, source_position, 5.5, absorbed > 0)
 	if health > 0: return
 	world.law.record(fighter, str(fighter.get_meta("faction", "freebooter")), false, true)
@@ -332,6 +357,7 @@ func damage_enemy(id: String, amount: float, hull_amount: float = -1.0, source_p
 
 func _explosion(at: Vector3, radius := 5.5, drift := Vector3.ZERO) -> void:
 	effects.emit_burst(at, "destruction", radius, drift * 0.35)
+	audio.play_event("destruction", Vector3.INF if at.is_equal_approx(world.ship.position) else at, clampf(radius / 8.0, 0.7, 1.2))
 
 func impact(centre: Vector3, source: Vector3, radius: float, ward: bool) -> void:
 	var direction := centre.direction_to(source) if source.is_finite() and centre.distance_squared_to(source) > 0.001 else Vector3.UP
@@ -340,6 +366,7 @@ func impact(centre: Vector3, source: Vector3, radius: float, ward: bool) -> void
 func missile_effect(at: Vector3, type: String) -> void:
 	var kind := "ward_missile" if type == "pavise_missile" else ("disruptor" if type == "fetter_missile" else "missile")
 	effects.emit_burst(at, kind, 3.5)
+	audio.play_event("missile_impact", at, 0.9)
 
 
 func apply_missile_to_enemy(id: String, type: String, source_position: Vector3 = Vector3.INF) -> void:

@@ -277,6 +277,7 @@ func _hostile_step(actor: Dictionary, delta: float) -> void:
 		actor.state = actor.brain.state
 		if action.fire:
 			var shot: MeshInstance3D = world.combat._projectile(actor.node.position - actor.node.basis.z.normalized() * 8, action.direction * 110 + actor.velocity, 22.0, "f7a36c" if actor.role == "pirate" else "c5b0ef", 3.5)
+			world.combat.presentation.shot("autocannon" if actor.role == "pirate" else "pulse_laser", shot.global_position, false)
 			shot.set_meta("source", actor.id)
 			shots.append(shot)
 		return
@@ -341,6 +342,7 @@ func _sync(actor: Dictionary) -> void:
 func damage(id: String, shield_damage: float, hull_damage: float, source := "player", disruption := 0.0, source_position: Vector3 = Vector3.INF) -> void:
 	var actor := get_actor(id)
 	if actor.is_empty() or not actor.node.visible or shield_damage <= 0: return
+	var incoming_damage := shield_damage
 	if source == "player": world.law.record(actor.node, actor.allegiance, not actor.hostile)
 	if actor.hostile:
 		var attacker_position: Vector3 = source_position
@@ -351,9 +353,15 @@ func damage(id: String, shield_damage: float, hull_damage: float, source := "pla
 		shield_damage = actor.brain.block_damage(shield_damage, attacker_position)
 		hull_damage *= shield_damage / original
 	var absorbed := minf(actor.shield, shield_damage)
+	var ward_before: float = actor.shield
 	world.combat.impact(actor.node.position, source_position, float(actor.radius), absorbed > 0)
 	actor.shield -= absorbed
 	actor.hull = maxf(0.0, actor.hull - hull_damage * (1.0 - absorbed / shield_damage))
+	var hull_loss := hull_damage * (1.0 - absorbed / shield_damage)
+	var blocked := incoming_damage - shield_damage
+	if blocked > 0.0 or absorbed > 0.0 or hull_loss > 0.0:
+		var layer: String = world.combat.Presentation.damage_kind(blocked, absorbed, 0.0, hull_loss)
+		world.combat.presentation.hit(layer, actor.node.position, source_position, false, source == "player", clampf(maxf(incoming_damage, hull_loss) / 45.0, 0.4, 1.2), actor.hull <= 0.0, ward_before > 0.0 and actor.shield <= 0.0)
 	actor.disruption = maxf(actor.disruption, disruption)
 	if disruption > 0:
 		actor.cruise = false
