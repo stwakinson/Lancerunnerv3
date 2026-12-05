@@ -39,6 +39,7 @@ var _notice_time := 0.0
 
 func _ready() -> void:
 	super._ready()
+	space_view.audio_listener_enable_3d = true
 	_landing_cache["planet_dock"] = landing_world
 	tavern = preload("res://scenes/artois_tavern.tscn").instantiate()
 	landing_view.add_child(tavern)
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_mission_changed()
 	_sync_shop_hotspots()
 	pause_menu = preload("res://scripts/artois/artois_pause_menu.gd").new()
+	pause_menu.audio = space_world.combat.audio
 	add_child(pause_menu)
 	pause_menu.resumed.connect(_resume_game)
 	pause_menu.character_requested.connect(open_character_sheet)
@@ -379,7 +381,10 @@ func toggle_chart() -> void:
 	if landed or transitioning or shop_panel.visible: return
 	space_world.reset_taps()
 	if chart.visible: chart.close_chart()
-	else: chart.open_chart()
+	else:
+		chart.open_chart()
+		space_world.combat.audio.stop_all()
+	_sync_mouse_mode()
 
 
 func toggle_docking() -> void:
@@ -403,11 +408,13 @@ func toggle_docking() -> void:
 		if mission.phase == "active": world.select_target(mission.TARGET_ID)
 		elif mission.phase == "return": world.select_target(mission.return_port())
 	world.reset_taps()
+	world.combat.presentation.set_active(false)
 	await super.toggle_docking()
 	world.docked = landed
 	if not landed and in_tavern: _show_market()
 	if landed: world.combat.repair()
 	_update_labels()
+	_sync_mouse_mode()
 
 
 func _switch_landing(id: String) -> void:
@@ -582,6 +589,7 @@ func _menu() -> void:
 		return
 	if not transitioning:
 		pause_menu.show()
+		space_world.combat.audio.stop_all()
 		space_world.process_mode = Node.PROCESS_MODE_DISABLED
 		target_hud.queue_redraw()
 		space_world.reset_taps()
@@ -600,6 +608,7 @@ func _resume_game() -> void:
 func _sync_mouse_mode() -> void:
 	var interactive := (stories_panel != null and stories_panel.visible) or landed or free_mouse or transitioning or chart.visible or shop_panel.visible or contract_panel.visible or (pause_menu != null and pause_menu.visible) or (character_sheet != null and character_sheet.visible)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if interactive else Input.MOUSE_MODE_HIDDEN
+	space_world.combat.presentation.set_active(not (landed or transitioning or _recovering or chart.visible or shop_panel.visible or contract_panel.visible or (stories_panel != null and stories_panel.visible) or (pause_menu != null and pause_menu.visible) or (character_sheet != null and character_sheet.visible)))
 	var ui := get_node_or_null("Interface")
 	if ui != null:
 		for child in ui.get_children():
@@ -676,6 +685,7 @@ func open_character_sheet() -> void:
 	_sheet_previous_mode = space_world.process_mode
 	if _sheet_from_pause: pause_menu.hide()
 	space_world.process_mode = Node.PROCESS_MODE_DISABLED
+	space_world.combat.audio.stop_all()
 	space_world.reset_taps()
 	space_world.combat.guard_requested = false
 	space_world.combat.defence.guard_active = false

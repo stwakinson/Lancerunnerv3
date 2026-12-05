@@ -2,6 +2,8 @@ class_name ArtoisTargetHud
 extends Control
 
 const Scanner = preload("res://scripts/artois/artois_scanner.gd")
+const Feedback = preload("res://scripts/artois/artois_combat_feedback.gd")
+const FEEDBACK_INK: Color = Color("0b1724")
 var world: ArtoisSpace
 var source_view: SubViewport
 var _font: Font
@@ -77,6 +79,7 @@ func _draw_combat() -> void:
 		draw_string(_font, at, caption, HORIZONTAL_ALIGNMENT_LEFT, 240, 13, colour)
 		draw_rect(Rect2(at + Vector2(0, 7), Vector2(230, 5)), Color("182c38"))
 		draw_rect(Rect2(at + Vector2(0, 7), Vector2(230 * values[i] / maxima[i], 5)), colour)
+		_draw_layer_flash(i, at)
 	draw_string(_font, origin + Vector2(0, 119), "RMB / KNIGHT SHIELD " + ("RAISED" if combat.defence.guard_active else "LOWERED"), HORIZONTAL_ALIGNMENT_LEFT, 260, 12, Color("edc38d"))
 	var fitted := PackedStringArray()
 	for id in combat.weapons:
@@ -124,3 +127,156 @@ func _draw_combat() -> void:
 		draw_rect(Rect2(at - Vector2(10, 10), Vector2(20, 20)), colour, false, 1)
 		draw_rect(Rect2(at + Vector2(-14, 15), Vector2(28 * float(fighter.get_meta("hull")) / float(fighter.get_meta("hull_max", 65.0)), 3)), colour)
 		draw_rect(Rect2(at + Vector2(-14, 20), Vector2(28 * float(fighter.get_meta("shield")) / float(fighter.get_meta("shield_max", 20.0)), 2)), Color("78c9e9"))
+	_draw_feedback(cross)
+
+
+func feedback_direction(source: Vector3) -> Vector2:
+	## Bearings start at the ship, then use camera axes. Projecting a behind-camera
+	## world point directly would mirror its direction and report the wrong side.
+	if world == null or world.camera == null or not source.is_finite():
+		return Vector2.ZERO
+	var relative: Vector3 = source - world.ship.global_position
+	if relative.length_squared() < 0.0001:
+		return Vector2.ZERO
+	var local: Vector3 = world.camera.global_basis.orthonormalized().inverse() * relative
+	var bearing: Vector2 = Vector2(local.x, -local.y)
+	if local.z > 0.0:
+		bearing.y += local.z
+	if bearing.length_squared() < 0.0001:
+		return Vector2.DOWN if local.z > 0.0 else Vector2.UP
+	return bearing.normalized()
+
+
+func feedback_hit_point(position: Vector3) -> Vector2:
+	var safe: Rect2 = _feedback_safe_rect()
+	if world == null or source_view == null or not position.is_finite():
+		return safe.get_center()
+	var point: Vector2
+	if world.camera.is_position_behind(position):
+		var direction: Vector2 = feedback_direction(position)
+		point = safe.get_center() + direction * maxf(size.x, size.y)
+	else:
+		var dimensions: Vector2 = Vector2(source_view.size)
+		var factor: float = maxf(size.x / maxf(1.0, dimensions.x), size.y / maxf(1.0, dimensions.y))
+		var offset: Vector2 = (size - dimensions * factor) * 0.5
+		point = world.camera.unproject_position(position) * factor + offset
+	return point.clamp(safe.position, safe.end).round()
+
+
+func _feedback_safe_rect() -> Rect2:
+	var inset: Vector2 = Vector2(minf(26.0, size.x * 0.1), minf(108.0, size.y * 0.2))
+	return Rect2(inset, Vector2(maxf(1.0, size.x - inset.x * 2.0), maxf(1.0, size.y - inset.y - minf(124.0, size.y * 0.2))))
+
+
+func _feedback_state() -> Feedback:
+	return world.combat.get("feedback") as Feedback
+
+
+func _feedback_color(kind: String) -> Color:
+	match kind:
+		"shield_block": return Color("c4e7db")
+		"shield": return Color("78c9e9")
+		"wardbreak", "ward_break": return Color("b2e9f0")
+		"armour": return Color("e8b879")
+		_: return Color("f47560")
+
+
+func _feedback_caption(kind: String) -> String:
+	match kind:
+		"shield_block": return "BLOCK"
+		"shield": return "WARD"
+		"wardbreak", "ward_break": return "WARD BREAK"
+		"armour": return "ARMOUR"
+		_: return "HULL"
+
+
+func _primary_incoming(state: Feedback) -> Dictionary:
+	var strongest: Dictionary = {}
+	var best: float = -1.0
+	for event: Dictionary in state.incoming_events:
+		var score: float = float(event.strength) * float(event.remaining)
+		if score > best:
+			best = score
+			strongest = event
+	return strongest
+
+
+func _draw_layer_flash(index: int, at: Vector2) -> void:
+	if index > 2:
+		return
+	var state: Feedback = _feedback_state()
+	if state == null:
+		return
+	var event: Dictionary = _primary_incoming(state)
+	if event.is_empty():
+		return
+	var kind: String = str(event.kind)
+	var layer: int = 0 if kind in ["shield", "shield_block", "wardbreak", "ward_break"] else (1 if kind == "armour" else 2)
+	if layer != index:
+		return
+	var intensity: float = state.layer_flash("shield" if index == 0 else ("armour" if index == 1 else "hull"))
+	var color: Color = _feedback_color(kind)
+	color.a = intensity * 0.9
+	draw_rect(Rect2(at + Vector2(-3, 4), Vector2(236, 11)), color, false, 2.0)
+
+
+func _draw_feedback(cross: Vector2) -> void:
+	var state: Feedback = _feedback_state()
+	if state == null:
+		return
+	var combat: ArtoisCombat = world.combat
+	if combat.hull_max > 0.0 and combat.hull / combat.hull_max <= 0.25 and not combat.dead:
+		var danger: float = 1.0 - clampf(combat.hull / (combat.hull_max * 0.25), 0.0, 1.0)
+		var red: Color = Color("cf594c")
+		red.a = 0.16 + danger * 0.16
+		draw_rect(Rect2(Vector2(8, 8), size - Vector2(16, 16)), red, false, 3.0)
+		red.a = 0.95
+		_feedback_label(Vector2(size.x * 0.5, size.y - 134.0), "HULL CRITICAL", red)
+	var presentation: Node = combat.get("presentation") as Node
+	if presentation != null and bool(presentation.get("incoming_missile")):
+		_feedback_label(Vector2(size.x * 0.5, size.y - 158.0), "INCOMING MISSILE", Color("ef8067"))
+	var safe: Rect2 = _feedback_safe_rect()
+	var anchor: Vector2 = cross.clamp(safe.position + Vector2(78, 78), safe.end - Vector2(78, 78)).round()
+	var primary: Dictionary = _primary_incoming(state)
+	for index: int in range(state.incoming_events.size()):
+		var event: Dictionary = state.incoming_events[index]
+		var direction: Vector2 = feedback_direction(event.source as Vector3)
+		if direction == Vector2.ZERO:
+			continue
+		var radius: float = 41.0 + float(index) * 4.0
+		var angle: float = direction.angle()
+		var color: Color = _feedback_color(str(event.kind))
+		color.a = clampf(float(event.remaining) / Feedback.INCOMING_TIME * 2.0, 0.0, 1.0) * 0.88
+		draw_arc(anchor, radius, angle - 0.25, angle + 0.25, 10, Color(FEEDBACK_INK, color.a), 5.0)
+		draw_arc(anchor, radius, angle - 0.25, angle + 0.25, 10, color, 2.0)
+		for edge: float in [-0.25, 0.25]:
+			var tip: Vector2 = Vector2.from_angle(angle + edge)
+			draw_line((anchor + tip * (radius - 3.0)).round(), (anchor + tip * (radius + 4.0)).round(), color, 2.0)
+	if not primary.is_empty():
+		var color: Color = _feedback_color(str(primary.kind))
+		color.a = clampf(float(primary.remaining) / Feedback.INCOMING_TIME * 2.0, 0.0, 1.0)
+		var relative: Vector3 = (primary.source as Vector3) - world.ship.global_position
+		var behind: bool = (world.camera.global_basis.orthonormalized().inverse() * relative).z > 0.0
+		var caption: String = ("REAR / " if behind else "") + _feedback_caption(str(primary.kind))
+		_feedback_label(anchor + Vector2(0, 82), caption, color)
+	var killed: bool = state.kill_remaining > 0.0
+	if killed or state.hit_remaining > 0.0:
+		var point: Vector2 = feedback_hit_point(state.kill_position if killed else state.hit_position)
+		var color: Color = Color("f2ce83") if killed else _feedback_color(state.hit_kind)
+		var remaining: float = state.kill_remaining if killed else state.hit_remaining
+		var duration: float = Feedback.KILL_TIME if killed else Feedback.HIT_TIME
+		color.a = clampf(remaining / duration * 2.0, 0.0, 1.0)
+		for diagonal: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var start: Vector2 = point + diagonal * 5.0
+			var end: Vector2 = point + diagonal * (11.0 if killed else 9.0)
+			draw_line(start, end, Color(FEEDBACK_INK, color.a), 4.0)
+			draw_line(start, end, color, 2.0)
+		if killed:
+			_feedback_label(point + Vector2(0, 28), "DESTROYED", color)
+
+
+func _feedback_label(at: Vector2, caption: String, color: Color) -> void:
+	var text_size: Vector2 = _font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+	var baseline: Vector2 = (at - Vector2(text_size.x * 0.5, 0.0)).round()
+	draw_rect(Rect2(baseline + Vector2(-6, -14), text_size + Vector2(12, 5)), Color(FEEDBACK_INK, minf(0.94, color.a * 1.35)))
+	draw_string(_font, baseline, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, color)

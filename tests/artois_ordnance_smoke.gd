@@ -209,6 +209,10 @@ func _run() -> void:
 	await key(KEY_Z)
 	check(arms.selected_missile == "fetter_missile" and arms.lock_progress == 0, "Z must cycle ammunition and reacquire lock")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	combat.audio.stop_all()
+	current_scene = null
+	scene.queue_free()
+	await create_timer(0.1).timeout
 	if failures == 0: print("PASS: cursor arc, missile lock/ammunition/profiles, disruption, recovery supplies, shop and legacy saves")
 	quit(0 if failures == 0 else 1)
 

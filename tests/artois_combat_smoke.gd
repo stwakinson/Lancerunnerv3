@@ -198,6 +198,10 @@ func _run() -> void:
 	scene.mission.accept()
 	check(scene.mission.phase == "active" and combat.enemies.size() == 5 and scene.mission.kills == 0, "Failed mission must restart cleanly from the contact")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(market.save_path))
+	combat.audio.stop_all()
+	current_scene = null
+	scene.queue_free()
+	await create_timer(0.1).timeout
 	if failures == 0: print("PASS: double-tap dodge, fitted combat, shields, patrol activation, projectile kills, quest UI, reward, missile guidance and defeat/retry")
 	quit(0 if failures == 0 else 1)
 
