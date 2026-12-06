@@ -1,0 +1,29 @@
+{
+  "name": "Warden Patrol Fighter",
+  "stage": "final",
+  "triangles": 4416,
+  "materials": 1,
+  "atlas": [
+    256,
+    256
+  ],
+  "editable_assemblies": 99,
+  "buried_faces_removed": 404,
+  "blender_dimensions_xyz": [
+    17.15,
+    21.32,
+    9.14
+  ],
+  "godot_dimensions_xyz": [
+    17.15,
+    9.14,
+    21.32
+  ],
+  "forward": "-Z",
+  "up": "+Y",
+  "ordinary_surface_texels_per_metre": 8.0,
+  "hero_islands": 8,
+  "emission": "Packed atlas alpha, opaque material; native Godot shader supplied",
+  "source": "source/warden_source.blend",
+  "export": "warden_patrol_fighter.glb"
+}

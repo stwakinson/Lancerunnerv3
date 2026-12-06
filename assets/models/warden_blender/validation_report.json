@@ -1,0 +1,47 @@
+{
+  "passed": true,
+  "source_file": "assets/models/warden_blender/source/warden_source.blend",
+  "editable_assemblies": 99,
+  "source_triangles": 4416,
+  "source_materials": 1,
+  "source_atlases": 1,
+  "contact_graph": {
+    "tolerance_metres": 0.035,
+    "components": 1,
+    "detached_components": []
+  },
+  "uv_density": {
+    "ordinary_triangle_count": 4380,
+    "ordinary_texels_per_metre_min": 7.992618822917181,
+    "ordinary_texels_per_metre_median": 7.999999517067126,
+    "ordinary_texels_per_metre_max": 8.000095274943579,
+    "ordinary_anisotropy_p95": 1.0000142345496217,
+    "all_texels_per_metre_min": 7.992618822917181,
+    "all_texels_per_metre_max": 30.303041862534727,
+    "note": "Ordinary surfaces are metric-mapped; unique glass/heraldry panels are deliberate hero islands."
+  },
+  "invalid_geometry": [],
+  "invalid_normals": [],
+  "invalid_uvs": [],
+  "invalid_vertex_ao": [],
+  "glb": {
+    "triangles": 4416,
+    "meshes": 1,
+    "materials": 1,
+    "images": 1,
+    "attributes": [
+      "COLOR_0",
+      "NORMAL",
+      "POSITION",
+      "TEXCOORD_0"
+    ],
+    "embedded_atlas_dimensions": [
+      [
+        256,
+        256
+      ]
+    ],
+    "bytes": 395956
+  },
+  "failures": []
+}

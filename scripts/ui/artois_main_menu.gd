@@ -154,13 +154,14 @@ func _build_studies() -> void:
 	var entries := [
 		["GOLDEN CONDUIT / LIGHT STUDY", "GoldenConduitStudyButton", "res://scenes/studies/golden_conduit_study.tscn"],
 		["ARTOIS  /  VISUAL BENCHMARK", "BenchmarkButton", "res://scenes/benchmark/artois_visual.tscn"],
+		["WARDEN / BLENDER MODEL", "WardenBlenderPreviewButton", "res://scenes/ships/warden_blender_preview.tscn"],
 		["PILGRIM / MODEL PREVIEW", "PilgrimPreviewButton", "res://scenes/ships/pilgrim_preview.tscn"],
 		["WARDEN / PIXEL MODEL", "WardenPixelPreviewButton", "res://scenes/ships/warden_pixel_preview.tscn"]]
 	for i in entries.size():
 		var entry: Array = entries[i]
 		var button := _button(_studies, entry[0], Vector2(240, 218 + i * 71), Vector2(550, 52), _open_scene.bind(entry[2]))
 		button.name = entry[1]
-	_button(_studies, "BACK / ESC", Vector2(240, 558), Vector2(180, 42), _show_studies.bind(false))
+	_button(_studies, "BACK / ESC", Vector2(240, 629), Vector2(180, 42), _show_studies.bind(false))
 
 func _show_picker(on: bool) -> void:
 	if _launching or SceneFader.busy: return
