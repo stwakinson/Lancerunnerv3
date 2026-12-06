@@ -152,6 +152,7 @@ func _build_picker() -> void:
 func _build_studies() -> void:
 	_studies = _modal("ARTOIS / MODEL & VISUAL STUDIES")
 	var entries := [
+		["GOLDEN CONDUIT / LIGHT STUDY", "GoldenConduitStudyButton", "res://scenes/studies/golden_conduit_study.tscn"],
 		["ARTOIS  /  VISUAL BENCHMARK", "BenchmarkButton", "res://scenes/benchmark/artois_visual.tscn"],
 		["PILGRIM / MODEL PREVIEW", "PilgrimPreviewButton", "res://scenes/ships/pilgrim_preview.tscn"],
 		["WARDEN / PIXEL MODEL", "WardenPixelPreviewButton", "res://scenes/ships/warden_pixel_preview.tscn"]]
@@ -159,7 +160,7 @@ func _build_studies() -> void:
 		var entry: Array = entries[i]
 		var button := _button(_studies, entry[0], Vector2(240, 218 + i * 71), Vector2(550, 52), _open_scene.bind(entry[2]))
 		button.name = entry[1]
-	_button(_studies, "BACK / ESC", Vector2(240, 476), Vector2(180, 42), _show_studies.bind(false))
+	_button(_studies, "BACK / ESC", Vector2(240, 558), Vector2(180, 42), _show_studies.bind(false))
 
 func _show_picker(on: bool) -> void:
 	if _launching or SceneFader.busy: return
@@ -174,7 +175,7 @@ func _show_studies(on: bool) -> void:
 	_picker.hide()
 	_studies.visible = on
 	_set_home_focus(not on)
-	if on: (_studies.get_node("BenchmarkButton") as Button).grab_focus()
+	if on: (_studies.get_node("GoldenConduitStudyButton") as Button).grab_focus()
 	else: _primary.grab_focus()
 
 func _set_home_focus(enabled: bool) -> void:

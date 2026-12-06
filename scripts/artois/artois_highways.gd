@@ -2,6 +2,8 @@ class_name ArtoisHighways
 extends Node3D
 ## Bidirectional filament routes, swept gate capture and a damped magnetic pull.
 const Joining = preload("res://scripts/artois/artois_filament_join.gd")
+const Conduit = preload("res://scripts/effects/golden_conduit.gd")
+const GateAperture = preload("res://scripts/effects/golden_gate_aperture.gd")
 const LANE_HEIGHT := 40.0
 const ACCELERATION := 110.0
 const EXIT_SPEED := 85.0
@@ -15,9 +17,10 @@ var gates := {}
 var active_route := -1
 var travel_sign := 1.0
 var lockout := 0.0
-var _sparks: Array[MultiMeshInstance3D] = []
+var conduits: Array[Node3D] = []
+var apertures: Array[MeshInstance3D] = []
+var visual_style := "hybrid"
 var _time := 0.0
-var _filament_materials: Array[ShaderMaterial] = []
 
 
 func configure(space: Node3D) -> void:
@@ -65,19 +68,18 @@ func approach_position(id: String) -> Vector3:
 func tick(delta: float) -> void:
 	lockout = maxf(0.0, lockout - delta)
 	_time += delta
-	for material in _filament_materials:
-		material.set_shader_parameter("ship_position", world.ship.position)
-		material.set_shader_parameter("clock", _time)
+	for conduit: Node3D in conduits:
+		conduit.set_time(_time, world.ship.global_position, world.camera.global_position)
+	for aperture in apertures:
+		aperture.set_time(_time, world.camera.global_position)
 	joining.advance(delta)
-	for i in _sparks.size():
-		var route := routes[floori(i / 2.0)]
-		var lane_sign := 1.0 if i % 2 == 0 else -1.0
-		var lane_basis := _axis_basis(route.axis)
-		for j in _sparks[i].multimesh.instance_count:
-			var phase := fposmod(float(j) / 28.0 + _time * (0.14 * lane_sign), 1.0)
-			var offset := lane_basis.x * sin(j * 2.4 + _time) * 3 + lane_basis.z * cos(j * 1.7 + _time) * 3
-			var at: Vector3 = lane_point(floori(i / 2.0), route.length * phase, lane_sign) + offset
-			_sparks[i].multimesh.set_instance_transform(j, Transform3D(Basis.IDENTITY, at))
+
+
+func set_style(style: String) -> void:
+	if style not in ["braid", "cathedral", "hybrid"]: return
+	visual_style = style
+	for conduit: Node3D in conduits:
+		conduit.set_style(style)
 
 
 func try_enter(from: Vector3, to: Vector3) -> bool:
@@ -102,6 +104,8 @@ func try_enter(from: Vector3, to: Vector3) -> bool:
 			chosen = id
 	if chosen.is_empty(): return false
 	var gate: Dictionary = gates[chosen]
+	var aperture := world.landmarks[chosen].get_node_or_null("WarpEntrance") as MeshInstance3D
+	if aperture != null: aperture.trigger()
 	active_route = gate.route
 	travel_sign = gate.sign
 	world.cancel_cruise()
@@ -182,6 +186,12 @@ func _gate(id: String, at: Vector3, axis: Vector3) -> Node3D:
 	add_child(root)
 	root.position = at
 	root.basis = _axis_basis(axis)
+	if not id.ends_with("_exit"):
+		var aperture: MeshInstance3D = GateAperture.new()
+		aperture.name = "WarpEntrance"
+		root.add_child(aperture)
+		aperture.configure(18.5)
+		apertures.append(aperture)
 	for i in 2:
 		var ring := MeshInstance3D.new()
 		var torus := TorusMesh.new()
@@ -206,42 +216,13 @@ func _gate(id: String, at: Vector3, axis: Vector3) -> Node3D:
 
 
 func _build_filament(route: Dictionary) -> void:
-	var lane_basis := _axis_basis(route.axis)
-	var centre: Vector3 = (route.start + route.end) * 0.5
-	for radius in [0.65, 2.8, 7.0]:
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = radius
-		mesh.bottom_radius = radius
-		mesh.height = route.length
-		mesh.radial_segments = 12
-		mesh.rings = maxi(8, ceili(float(route.length) / 20.0))
-		var node := MeshInstance3D.new()
-		node.mesh = mesh
-		node.position = centre
-		node.basis = lane_basis
-		var material := ShaderMaterial.new()
-		material.shader = preload("res://shaders/artois/filament.gdshader")
-		material.set_shader_parameter("span", route.length)
-		material.set_shader_parameter("flow_sign", route.sign)
-		material.set_shader_parameter("density", 0.85 if radius < 1 else (0.16 if radius < 3 else 0.07))
-		node.material_override = material
-		_filament_materials.append(material)
-		add_child(node)
-	# Deterministic moving motes in both directions, instanced per route.
-	var motes := MultiMeshInstance3D.new()
-	var instances := MultiMesh.new()
-	instances.transform_format = MultiMesh.TRANSFORM_3D
-	var spark := SphereMesh.new()
-	spark.radius = 0.55
-	spark.height = 1.1
-	spark.radial_segments = 6
-	spark.rings = 3
-	instances.mesh = spark
-	instances.instance_count = 28
-	motes.multimesh = instances
-	motes.material_override = world._material("ffe0a1", true)
-	add_child(motes)
-	_sparks.append(motes)
+	var conduit: Node3D = Conduit.new()
+	conduit.name = "GoldenConduit_%s_%s" % [str(route.id), "Upper" if float(route.sign) > 0 else "Lower"]
+	add_child(conduit)
+	conduit.configure(route.start, route.end, float(route.sign), {"width_scale": 1.0, "weave": true})
+	conduit.set_style(visual_style)
+	conduit.set_time(_time, world.ship.global_position, world.camera.global_position)
+	conduits.append(conduit)
 
 
 func lane_point(route_index: int, along: float, lane_sign: float) -> Vector3:
