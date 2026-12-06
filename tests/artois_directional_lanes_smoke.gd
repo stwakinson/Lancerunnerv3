@@ -106,4 +106,8 @@ func run() -> void:
 			scene.target_hud.hide()
 			await scene._capture(arg.trim_prefix("--capture-dir="), "artois-paired-filaments.png")
 	print("DIRECTIONAL LANES: %s" % ("PASS" if failures == 0 else "FAIL %d" % failures))
+	world.combat.audio.stop_all()
+	current_scene = null
+	scene.queue_free()
+	await create_timer(0.1).timeout
 	quit(0 if failures == 0 else 1)

@@ -3,6 +3,9 @@ extends Node3D
 
 const LocalModels = preload("res://scripts/artois/artois_local_models.gd")
 const LaneMotion = preload("res://scripts/menu/menu_orbital_lane.gd")
+const Conduit = preload("res://scripts/effects/golden_conduit.gd")
+const Capture = preload("res://scripts/effects/golden_conduit_capture.gd")
+const GateAperture = preload("res://scripts/effects/golden_gate_aperture.gd")
 const BATTLESHIP_TEXTURE := "res://assets/artois/menu/valois_battleship.png"
 const BATTLESHIP_POSITION := Vector3(84.0, 39.0, -310.0)
 const BATTLESHIP_WIDTH := 296.0
@@ -29,7 +32,10 @@ var traffic_state: Array[Dictionary] = []
 var _models: RefCounted = LocalModels.new()
 var _lane_motion: Array[RefCounted] = []
 var _traffic_offsets: Array[float] = []
-var _filament_materials: Array[ShaderMaterial] = []
+var conduits: Array[Node3D] = []
+var _capture_threads: Array[MeshInstance3D] = []
+var apertures: Array[MeshInstance3D] = []
+var _entry_apertures: Dictionary[int, MeshInstance3D] = {}
 var _battleship_loaded: bool = false
 var _asset_retry: float = 0.0
 
@@ -236,6 +242,13 @@ func _build_gates() -> void:
 			gate.set_meta("entrance", index == (0 if lane_sign > 0 else 3))
 			add_child(gate)
 			gates.append(gate)
+			if bool(gate.get_meta("entrance")):
+				var aperture: MeshInstance3D = GateAperture.new()
+				aperture.name = "WarpEntrance"
+				gate.add_child(aperture)
+				aperture.configure(5.1)
+				apertures.append(aperture)
+				_entry_apertures[lane_sign] = aperture
 			points.append(gate.position)
 			var ring := MeshInstance3D.new()
 			ring.mesh = torus
@@ -264,40 +277,22 @@ func _build_gates() -> void:
 		if lane_sign < 0:
 			points.reverse()
 		lane_positions[lane_sign] = points
-		var stream := ShaderMaterial.new()
-		stream.shader = preload("res://shaders/menu/orbital_filament.gdshader")
-		stream.set_shader_parameter("stream_color", colour)
-		stream.set_shader_parameter("direction", float(lane_sign))
-		_filament_materials.append(stream)
 		var start: Vector3 = GATE_POINTS[0] + Vector3.UP * LANE_HEIGHT * float(lane_sign)
 		var finish: Vector3 = GATE_POINTS[-1] + Vector3.UP * LANE_HEIGHT * float(lane_sign)
-		var core: StandardMaterial3D = _metal(colour, 1.15)
-		_add_filament_segment(start, finish, 0.12, core)
-		_add_filament_segment(start, finish, 0.7, stream)
-		# Two short feeder wisps converge before each entrance, away from traffic.
-		var entry: Vector3 = points[0]
-		var travel_axis: Vector3 = points[0].direction_to(points[-1])
-		var right: Vector3 = _axis_basis(travel_axis).x
-		for side: float in [-1.0, 1.0]:
-			_add_filament_segment(entry - travel_axis * 30.0 + right * side * 8.0,
-				entry - travel_axis * 3.0, 0.28, stream)
-
-
-func _add_filament_segment(start: Vector3, finish: Vector3, radius: float, material: Material) -> void:
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = radius
-	cylinder.bottom_radius = radius
-	cylinder.height = start.distance_to(finish)
-	cylinder.radial_segments = 10
-	cylinder.rings = 1
-	var beam := MeshInstance3D.new()
-	beam.name = "OrbitalFilament"
-	beam.mesh = cylinder
-	beam.material_override = material
-	beam.position = (start + finish) * 0.5
-	beam.basis = _axis_basis((finish - start).normalized())
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(beam)
+		var conduit: Node3D = Conduit.new()
+		conduit.name = "MenuGoldenConduit_%s" % lane_sign
+		add_child(conduit)
+		var gate_alongs: Array[float] = []
+		for gate_point in GATE_POINTS: gate_alongs.append(GATE_POINTS[0].distance_to(gate_point))
+		conduit.configure(start, finish, float(lane_sign), {"width_scale": 0.25, "weave": false,
+			"particle_density": 0.3, "intensity": 0.75, "gate_alongs": gate_alongs})
+		conduit.set_style("hybrid")
+		conduits.append(conduit)
+	for index in 4:
+		var capture: MeshInstance3D = Capture.new()
+		capture.name = "MenuCaptureThread%02d" % index
+		add_child(capture)
+		_capture_threads.append(capture)
 
 
 func _build_traffic() -> void:
@@ -340,17 +335,28 @@ func advance(delta: float) -> void:
 		if _asset_retry >= 0.75:
 			_asset_retry = 0.0
 			load_battleship_texture()
+	var capture_count := 0
+	for aperture in apertures: aperture.set_time(elapsed, camera.global_position)
 	for index: int in range(traffic.size()):
 		var state: Dictionary = sample_traffic(index, elapsed)
+		if state["phase"] == "capturing" and traffic_state[index].get("phase", "") != "capturing":
+			_entry_apertures[int(state["lane_sign"])].trigger()
 		traffic_state[index] = state
 		traffic[index].position = state["position"]
 		traffic[index].look_at(traffic[index].position + (state["direction"] as Vector3), Vector3.UP)
 		(traffic[index] as GeometryInstance3D).transparency = 1.0 - float(state["opacity"])
 		for key: String in ["lane_sign", "along", "speed", "normal_speed", "highway_speed", "phase", "travel_phase", "cruising", "captured"]:
 			traffic[index].set_meta(key, state[key])
+		if state["phase"] == "capturing" and capture_count < _capture_threads.size():
+			var at: Vector3 = state["position"]
+			var forward: Vector3 = state["direction"]
+			_capture_threads[capture_count].update_ends(at + forward * 12.0,
+				at + traffic[index].basis.x * 0.5, elapsed, 0.8, 0.35)
+			capture_count += 1
+	for index in range(capture_count, _capture_threads.size()): _capture_threads[index].hide()
 	planet.rotation.y = elapsed * 0.00045
-	for stream: ShaderMaterial in _filament_materials:
-		stream.set_shader_parameter("elapsed", elapsed)
+	for conduit in conduits:
+		conduit.set_time(elapsed, Vector3.INF, camera.global_position)
 	# Camera and painted battleship remain fixed to avoid texture crawl.
 
 

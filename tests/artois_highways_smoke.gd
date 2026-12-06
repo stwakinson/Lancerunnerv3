@@ -191,6 +191,10 @@ func _run() -> void:
 	world.prepare_launch()
 	check(not highway.attached() and world.velocity == Vector3.ZERO, "Launch/reset must clear transit state")
 	if failures == 0: print("PASS: golden highway layout, both directions, swept capture, 10x travel, magnetic centring, arrival, boost/dodge escape, chart pause and approach navigation")
+	world.combat.audio.stop_all()
+	current_scene = null
+	scene.queue_free()
+	await create_timer(0.1).timeout
 	quit(0 if failures == 0 else 1)
 
 

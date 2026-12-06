@@ -238,6 +238,10 @@ func _run() -> void:
 	check(world.traffic == traffic and traffic.actors.size() == 38 and not enemy.alive, "Launching must retain the same local population")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_market.save_path))
 	if failures == 0: print("PASS: finite factions, persistent identities, route planning, delivery/docking/salvage, selective raiders, NPC combat/fleeing, player combat, mission isolation and planet continuity")
+	world.combat.audio.stop_all()
+	current_scene = null
+	scene.queue_free()
+	await create_timer(0.1).timeout
 	quit(0 if failures == 0 else 1)
 
 
