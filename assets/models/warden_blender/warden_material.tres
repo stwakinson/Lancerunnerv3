@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
+
+[ext_resource type="Shader" path="res://shaders/ships/warden_blender.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://assets/models/warden_blender/warden_atlas.png" id="2_atlas"]
+
+[resource]
+resource_name = "Warden / Packed Pixel Atlas"
+shader = ExtResource("1_shader")
+shader_parameter/atlas = ExtResource("2_atlas")
+shader_parameter/glow_strength = 1.0
