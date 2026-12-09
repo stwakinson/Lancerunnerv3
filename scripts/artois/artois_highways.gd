@@ -4,6 +4,9 @@ extends Node3D
 const Joining = preload("res://scripts/artois/artois_filament_join.gd")
 const Conduit = preload("res://scripts/effects/golden_conduit.gd")
 const GateAperture = preload("res://scripts/effects/golden_gate_aperture.gd")
+const TrialBridge = preload("res://scripts/artois/tradeway_bridge.gd")
+const RiverShader = preload("res://shaders/artois/tradeway_river.gdshader")
+const TRIAL_ROUTE := "caulers_junction"
 const LANE_HEIGHT := 40.0
 const ACCELERATION := 110.0
 const EXIT_SPEED := 85.0
@@ -20,6 +23,7 @@ var lockout := 0.0
 var conduits: Array[Node3D] = []
 var apertures: Array[MeshInstance3D] = []
 var visual_style := "hybrid"
+var river_material: ShaderMaterial
 var _time := 0.0
 
 
@@ -68,6 +72,8 @@ func approach_position(id: String) -> Vector3:
 func tick(delta: float) -> void:
 	lockout = maxf(0.0, lockout - delta)
 	_time += delta
+	if river_material != null:
+		river_material.set_shader_parameter("clock", _time)
 	for conduit: Node3D in conduits:
 		conduit.set_time(_time, world.ship.global_position, world.camera.global_position)
 	for aperture in apertures:
@@ -98,7 +104,7 @@ func try_enter(from: Vector3, to: Vector3) -> bool:
 		if (-world.ship.basis.z).dot(candidate_gate.axis) < 0.2: continue
 		var fraction := -before / towards
 		var crossing := from.lerp(to, fraction)
-		if crossing.distance_to(candidate_gate.position) > ENTRY_RADIUS: continue
+		if not _inside_entrance(crossing, candidate_gate): continue
 		if fraction < best:
 			best = fraction
 			chosen = id
@@ -117,6 +123,14 @@ func try_enter(from: Vector3, to: Vector3) -> bool:
 	joining.emit_join(world.ship, active_route, travel_sign)
 	world.arrival_message = "FILAMENT CAPTURE / TAB + DIRECTION TO BREAK FREE"
 	return true
+
+
+func _inside_entrance(crossing: Vector3, gate: Dictionary) -> bool:
+	var offset: Vector3 = crossing - gate.position
+	if routes[gate.route].id == TRIAL_ROUTE and gate.sign > 0:
+		var across := _axis_basis(gate.axis).x
+		return absf(offset.dot(across)) < TrialBridge.HALF_WIDTH and absf(offset.y) < TrialBridge.HALF_HEIGHT
+	return offset.length() <= ENTRY_RADIUS
 
 
 func advance(delta: float, steering: Vector2) -> void:
@@ -186,6 +200,12 @@ func _gate(id: String, at: Vector3, axis: Vector3) -> Node3D:
 	add_child(root)
 	root.position = at
 	root.basis = _axis_basis(axis)
+	var gate: Dictionary = gates[id]
+	if routes[gate.route].id == TRIAL_ROUTE and gate.sign > 0:
+		var bridge := TrialBridge.new()
+		bridge.basis = Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)
+		root.add_child(bridge)
+		return root
 	if not id.ends_with("_exit"):
 		var aperture: MeshInstance3D = GateAperture.new()
 		aperture.name = "WarpEntrance"
@@ -216,6 +236,8 @@ func _gate(id: String, at: Vector3, axis: Vector3) -> Node3D:
 
 
 func _build_filament(route: Dictionary) -> void:
+	if route.id == TRIAL_ROUTE and route.sign > 0:
+		_build_river(route)
 	var conduit: Node3D = Conduit.new()
 	conduit.name = "GoldenConduit_%s_%s" % [str(route.id), "Upper" if float(route.sign) > 0 else "Lower"]
 	add_child(conduit)
@@ -223,6 +245,25 @@ func _build_filament(route: Dictionary) -> void:
 	conduit.set_style(visual_style)
 	conduit.set_time(_time, world.ship.global_position, world.camera.global_position)
 	conduits.append(conduit)
+
+
+func _build_river(route: Dictionary) -> void:
+	var material := ShaderMaterial.new()
+	river_material = material
+	material.shader = RiverShader
+	material.set_shader_parameter("route_length", route.length)
+	var surface := QuadMesh.new()
+	surface.size = Vector2(TrialBridge.HALF_WIDTH * 2, route.length)
+	var ribbon := MeshInstance3D.new()
+	ribbon.name = "CaulersGoldenRiver"
+	ribbon.mesh = surface
+	ribbon.material_override = material
+	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# QuadMesh UV.y increases from local +Y to -Y.
+	var frame := _axis_basis(route.axis)
+	ribbon.basis = Basis(frame.x, -frame.y, -frame.z)
+	ribbon.position = (route.start + route.end) * 0.5 - Vector3.UP * 2.5
+	add_child(ribbon)
 
 
 func lane_point(route_index: int, along: float, lane_sign: float) -> Vector3:

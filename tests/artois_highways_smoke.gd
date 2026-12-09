@@ -89,6 +89,12 @@ func _run() -> void:
 	world.advance(0.5, Vector2.ZERO, 1.0, false, false)
 	check(highway.attached() and not world.cruise, "Fast cruise entry must use a swept gate test and cancel cruise")
 
+	var across := Vector3.UP.cross(axis).normalized()
+	enter(id, across * 40.0)
+	check(highway.attached(), "The bridge must catch a ship near the outer bank")
+	place(id, across * 52.0)
+	world.advance(0.3, Vector2.ZERO, 1.0, false, false)
+	check(not highway.attached(), "Flying outside the golden river must miss the bridge entrance")
 	enter(id, Vector3.UP * 14)
 	var gate: Dictionary = highway.gates[id]
 	var before := world.ship.position.distance_to(gate.position + axis * (world.ship.position - gate.position).dot(axis))
